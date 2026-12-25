@@ -16,6 +16,7 @@ export interface UI {
   sel: string[]; track: string | null; panel: Panel; editor: null | 'piano' | 'drum' | 'pitch' | 'viz'; editClip: string | null; pps: number; scrollX: number; scrollY: number; snap: boolean; grid: number; range: { a: number; b: number } | null; tool: 'select' | 'range' | 'split';
   playing: boolean; recording: boolean; counting: boolean; pos: number; keyboard: boolean; busy: Record<string, string>; save: 'saved' | 'saving' | 'local' | 'offline' | 'error' | 'conflict'; fxOpen: string | null; meters: boolean;
 }
+export const followPlayhead = { on: true };
 export const uiInit: UI = { sel: [], track: null, panel: null, editor: null, editClip: null, pps: 60, scrollX: 0, scrollY: 0, snap: true, grid: 0.25, range: null, tool: 'select', playing: false, recording: false, counting: false, pos: 0, keyboard: false, busy: {}, save: 'saved', fxOpen: null, meters: true };
 export const ui = new Store<UI>({ ...uiInit });
 interface PS { p: Project; rev: number; undo: { label: string; p: Project }[]; redo: { label: string; p: Project }[] }
@@ -24,9 +25,14 @@ let lastKey = '', lastAt = 0;
 export const P = () => proj.s.p;
 /** The single way to change a project. Edits sharing a merge key inside 900 ms collapse into one undo step. */
 export function edit(label: string, fn: (d: Project) => void, merge = '') {
-  const cur = proj.s.p, next = produce(cur, d => { fn(d); d.updated = Date.now(); }); if (next === cur) return;
+  const cur = proj.s.p, next = thaw(cur, produce(cur, d => { fn(d); d.updated = Date.now(); })); if (next === cur) return;
   const now = Date.now(), join = merge && merge === lastKey && now - lastAt < 900; lastKey = merge; lastAt = now;
   proj.set(s => ({ p: next, rev: s.rev + 1, undo: join ? s.undo : [...s.undo.slice(-199), { label, p: cur }], redo: [] }));
+}
+/** A frozen track is a recording of its old self. If its clips or sound change, go back to live so the edit is heard. */
+export const thawed: { tell: null | ((names: string[]) => void) } = { tell: null };
+function thaw(a: Project, b: Project): Project {
+  if (!b.tracks.some(t => t.frozen)) return b; const names: string[] = [], of = (p: Project, id: string) => p.clips.filter(c => c.track === id), tracks = b.tracks.map(t => { const o = a.tracks.find(x => x.id === t.id); if (!t.frozen || !o?.frozen || o.frozen !== t.frozen) return t; const x = of(a, t.id), y = of(b, t.id); if (o.fx === t.fx && o.tune === t.tune && o.inst === t.inst && o.kit === t.kit && x.length === y.length && x.every((c, i) => c === y[i])) return t; names.push(t.name); return { ...t, frozen: null }; }); if (!names.length) return b; setTimeout(() => thawed.tell?.(names), 0); return { ...b, tracks };
 }
 export const breakMerge = () => { lastKey = ''; };
 export function undo() { const { undo: u, redo, p } = proj.s; if (!u.length) return; const l = u[u.length - 1]; lastKey = ''; proj.set(s => ({ p: { ...l.p, updated: Date.now() }, rev: s.rev + 1, undo: u.slice(0, -1), redo: [...redo, { label: l.label, p }] })); }
@@ -34,8 +40,8 @@ export function redo() { const { undo: u, redo: r, p } = proj.s; if (!r.length) 
 export function loadProject(p: Project) { lastKey = ''; proj.set({ p, rev: 0, undo: [], redo: [] }); ui.set({ ...uiInit, snap: ui.s.snap, grid: ui.s.grid, meters: ui.s.meters, track: p.tracks.find(t => t.type === 'vocal')?.id ?? p.tracks[0]?.id ?? null }); }
 export const busy = (k: string, m: string | null) => ui.set(s => { const b = { ...s.busy }; if (m) b[k] = m; else delete b[k]; return { busy: b }; });
 /** Device-level settings. */
-export interface Settings { theme: 'dark' | 'light'; compact: boolean; countIn: number; metronome: boolean; metVol: number; metSound: string; mic: string; monitor: boolean; latencyMs: number; loopRec: boolean; punch: boolean; lowPower: boolean; favs: string[] }
-const dflt: Settings = { theme: 'dark', compact: false, countIn: 4, metronome: false, metVol: 70, metSound: 'Click', mic: '', monitor: false, latencyMs: 0, loopRec: false, punch: false, lowPower: false, favs: [] };
+export interface Settings { theme: 'dark' | 'light'; compact: boolean; countIn: number; metronome: boolean; metVol: number; metSound: string; mic: string; monitor: boolean; latencyMs: number; /** measured round trip for one microphone; replaces the browser's estimate */ measured: { mic: string; ms: number } | null; loopRec: boolean; punch: boolean; lowPower: boolean; favs: string[] }
+const dflt: Settings = { theme: 'dark', compact: false, countIn: 4, metronome: false, metVol: 70, metSound: 'Click', mic: '', monitor: false, latencyMs: 0, measured: null, loopRec: false, punch: false, lowPower: false, favs: [] };
 const read = () => { try { return { ...dflt, ...JSON.parse(localStorage.getItem('soundpop.settings') || '{}') }; } catch { return dflt; } };
 export const cfg = new Store<Settings>(read());
 cfg.on(s => { try { localStorage.setItem('soundpop.settings', JSON.stringify(s)); } catch { /* storage unavailable */ } });

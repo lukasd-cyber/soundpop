@@ -7,7 +7,8 @@
 - Import: WAV, MP3, FLAC, M4A/AAC, OGG, AIFF, and audio from MP4. Tempo and key detection with confidence and correction
 - Recording: count-in, punch-in, loop takes, comping, delay measurement, recovery after a crash
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
-- 32 effects, 23 vocal chains, saved chains, chain copy, hints
+- AutoPitch, which finds the key from the music, the singing and written notes
+- 33 effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
 - Clean-up, silence muting, alignment, timing, doubles, AutoMix, mastering, freeze, bounce. Each smart tool has before/after, cancel and undo
 - 42 instruments, 8 drum kits, piano roll, step sequencer, sampler, 46 loops
 - Export: WAV (16, 24, 32-bit), MP3, separate tracks, any section, project backup
@@ -29,7 +30,7 @@
 
 - Firefox, Safari, iPhone and iPad. The code avoids Chrome-only features, but only desktop Chromium and an emulated Android screen were tested
 - A real microphone, sound card or MIDI keyboard. Recording was tested with simulated input
-- Real singing. Pitch tests used a synthetic voice
+- Your own singing. AutoTune and the presets were tuned on three short recordings of real voices, plus synthetic ones
 - Google sign-in, password reset emails and live collaborator updates, which need a live Supabase project
 - The real-time fallback for videos the browser cannot decode directly
 

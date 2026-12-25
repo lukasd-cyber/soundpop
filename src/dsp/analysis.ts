@@ -32,18 +32,31 @@ export function detectBpm(ch: Float32Array[], sr0: number) {
   const snap = Math.round(rb); const bpm = Math.abs(rb - snap) < 0.12 ? snap : Math.round(rb * 100) / 100;
   return { bpm, confidence: Math.max(0, Math.min(1, (bv / (sum / cnt + 1e-9) - 1.4) / 2.6)), beat: phase / rate };
 }
-const KR_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], KR_MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
-export function detectKey(ch: Float32Array[], sr0: number) {
-  const k = Math.max(1, Math.round(sr0 / 11025)), sr = sr0 / k, x = dec(toMono(ch), k), N = 8192, f = fftOf(N), w = hann(N), chroma = new Float32Array(12), hop = Math.max(N / 2, Math.floor((x.length - N) / 220));
-  for (let s = 0; s + N < x.length; s += hop) {
-    const re = new Float32Array(N), im = new Float32Array(N); for (let i = 0; i < N; i++) re[i] = x[s + i] * w[i]; f.forward(re, im); const c = new Float32Array(12); let mx = 1e-9;
-    const m = (b: number) => Math.hypot(re[b], im[b]);
-    for (let b = Math.ceil((60 * N) / sr); b < (2200 * N) / sr; b++) { const v = m(b); if (v > m(b - 1) && v >= m(b + 1)) { const p = 69 + 12 * Math.log2((b * sr) / N / 440), r = Math.round(p); if (Math.abs(p - r) < 0.4) c[((r % 12) + 12) % 12] += Math.sqrt(v); } }
-    for (const v of c) mx = Math.max(mx, v); for (let i = 0; i < 12; i++) chroma[i] += c[i] / mx;
+// key profiles from Albrecht and Shanahan (2013)
+const KP_MAJ = [0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.08, 0.008, 0.081], KP_MIN = [0.22, 0.006, 0.104, 0.123, 0.019, 0.103, 0.012, 0.214, 0.062, 0.022, 0.061, 0.052];
+/** Pitch-class energy of a mix, with the bass counted separately because it usually spells out the root. */
+export function chromaOf(ch: Float32Array[], sr0: number) {
+  const k = Math.max(1, Math.round(sr0 / 11025)), sr = sr0 / k, x = dec(toMono(ch), k), N = 8192, f = fftOf(N), w = hann(N), all = new Float32Array(12), bass = new Float32Array(12), hop = Math.max(N / 2, Math.floor((x.length - N) / 240));
+  for (let s = 0; s + N <= Math.max(x.length, N); s += hop) {
+    const re = new Float32Array(N), im = new Float32Array(N); let en = 0; for (let i = 0; i < N; i++) { const v = (x[s + i] || 0) * w[i]; re[i] = v; en += v * v; } if (en < 1e-4) continue; f.forward(re, im); const m = new Float32Array(N / 2); for (let b = 0; b < N / 2; b++) m[b] = Math.hypot(re[b], im[b]);
+    const c = new Float32Array(12), l = new Float32Array(12); for (let b = Math.ceil((45 * N) / sr); b < (2000 * N) / sr; b++) { if (m[b] <= m[b - 1] || m[b] < m[b + 1]) continue; let loc = 0; for (let j = -12; j <= 12; j++) loc += m[Math.max(0, b + j)]; if (m[b] < (loc / 25) * 2) continue; const al = Math.log(m[b - 1] + 1e-9), be = Math.log(m[b] + 1e-9), ga = Math.log(m[b + 1] + 1e-9), fr = ((b + (0.5 * (al - ga)) / (al - 2 * be + ga || 1)) * sr) / N, p = 69 + 12 * Math.log2(fr / 440), r = Math.round(p); if (Math.abs(p - r) > 0.38) continue; const v = Math.sqrt(m[b]); c[((r % 12) + 12) % 12] += v; if (fr < 220) l[((r % 12) + 12) % 12] += v; }
+    const mc = Math.max(1e-9, ...c), ml = Math.max(1e-9, ...l); for (let i = 0; i < 12; i++) { all[i] += c[i] / mc; bass[i] += l[i] / ml; }
   }
-  const corr = (p: number[], r: number) => { let a = 0, b = 0, c = 0; const mp = p.reduce((q, v) => q + v) / 12, mc = chroma.reduce((q, v) => q + v) / 12; for (let i = 0; i < 12; i++) { const u = p[i] - mp, v = chroma[(i + r) % 12] - mc; a += u * v; b += u * u; c += v * v; } return a / Math.sqrt(b * c + 1e-9); };
-  const all = [] as { key: number; scale: string; s: number }[]; for (let r = 0; r < 12; r++) { all.push({ key: r, scale: 'major', s: corr(KR_MAJ, r) }, { key: r, scale: 'minor', s: corr(KR_MIN, r) }); } all.sort((a, b) => b.s - a.s);
-  return { key: all[0].key, scale: all[0].scale, confidence: Math.max(0, Math.min(1, all[0].s * 0.5 + (all[0].s - all[1].s) * 4)), alt: `${NOTE_NAMES[all[1].key]} ${all[1].scale}` };
+  return { all, bass };
+}
+/** Which notes a voice spends its time on. Phrase endings count extra: melodies tend to come to rest on the home note. */
+export function sungNotes(ch: Float32Array[], sr: number) { const x = toMono(ch), n = segmentNotes(trackPitch(x.length > sr * 150 ? x.subarray(0, sr * 150) : x, sr)), h = new Float32Array(12); let count = 0; n.forEach((q, i) => { const d = q.e - q.s; if (d < 0.08) return; const last = i === n.length - 1 || n[i + 1].s - q.e > 0.35, r = Math.round(q.m); h[((r % 12) + 12) % 12] += Math.min(1.5, d) * (last ? 1.5 : 1); count++; }); return { h, count }; }
+export function keyFrom(parts: { h: ArrayLike<number>; w: number }[]) {
+  const corr = (p: number[], c: ArrayLike<number>, r: number) => { let a = 0, b = 0, d = 0, mc = 0; for (let i = 0; i < 12; i++) mc += c[i] / 12; for (let i = 0; i < 12; i++) { const u = p[i] - 1 / 12, v = c[(i + r) % 12] - mc; a += u * v; b += u * u; d += v * v; } return d > 1e-12 ? a / Math.sqrt(b * d) : 0; }, tw = parts.reduce((a, p) => a + p.w, 0) || 1;
+  const all: { key: number; scale: string; s: number }[] = []; for (let r = 0; r < 12; r++) for (const [scale, prof] of [['major', KP_MAJ], ['minor', KP_MIN]] as const) all.push({ key: r, scale, s: parts.reduce((a, p) => a + p.w * corr(prof, p.h, r), 0) / tw }); all.sort((a, b) => b.s - a.s);
+  // C major and A minor hold the same notes, so confusing them does not change the tuning; confidence is about the set of notes
+  const set = (k: { key: number; scale: string }) => (k.scale === 'major' ? k.key : (k.key + 3) % 12), rival = all.find(k => set(k) !== set(all[0]))!, nm = (k: { key: number; scale: string }) => `${NOTE_NAMES[k.key]} ${k.scale}`, rel = all[0].scale === 'major' ? { key: (all[0].key + 9) % 12, scale: 'minor' } : { key: (all[0].key + 3) % 12, scale: 'major' };
+  return { key: all[0].key, scale: all[0].scale, confidence: Math.max(0, Math.min(1, (all[0].s - 0.35) * 0.9 + (all[0].s - rival.s) * 2.6)), alt: nm(all[1]), same: nm(rel), rival: { key: rival.key, scale: rival.scale } };
+}
+export function detectKey(ch: Float32Array[], sr0: number) { const c = chromaOf(ch, sr0); return keyFrom([{ h: c.all, w: 1 }, { h: c.bass, w: 0.08 }]); }
+/** Everything musical in a project: backing audio, sung lines and written notes, weighed together. */
+export function songKey(backing: { ch: Float32Array[]; sr: number }[], voices: { ch: Float32Array[]; sr: number }[], midi: number[] | null, midiBass: number[] | null) {
+  const parts: { h: ArrayLike<number>; w: number }[] = []; for (const b of backing) { const c = chromaOf(b.ch, b.sr); if (Math.max(...c.all) > 0) parts.push({ h: c.all, w: 1 / backing.length }, { h: c.bass, w: 0.08 / backing.length }); } let sung = 0; for (const v of voices) { const s = sungNotes(v.ch, v.sr); sung += s.count; if (s.count > 2) parts.push({ h: s.h, w: (Math.min(1, s.count / 24) * 0.7) / voices.length }); } if (midi) parts.push({ h: midi, w: 1 }); if (midiBass) parts.push({ h: midiBass, w: 0.12 }); return parts.length ? { ...keyFrom(parts), sung } : null;
 }
 /** BS.1770 K-weighting, derived for any sample rate. */
 export function kWeight(sr: number) {
@@ -117,3 +130,5 @@ export function diagnose(ch: Float32Array[], sr: number, key: number, scaleNotes
 }
 /** Multi-resolution waveform peaks: interleaved min/max per 256 samples. */
 export function peaksOf(ch: Float32Array[]) { const x = ch[0], y = ch[1], B = 256, n = Math.ceil(x.length / B), o = new Int8Array(n * 2); for (let i = 0; i < n; i++) { let a = 0, b = 0; const e = Math.min(x.length, (i + 1) * B); for (let k = i * B; k < e; k++) { const v = y ? (x[k] + y[k]) * 0.5 : x[k]; if (v < a) a = v; if (v > b) b = v; } o[i * 2] = Math.max(-127, a * 127); o[i * 2 + 1] = Math.min(127, b * 127); } return o; }
+/** Typical level while the performer is actually making sound, ignoring the gaps. */
+export function activeLevel(ch: Float32Array[], sr: number) { const x = toMono(ch), H = Math.round(sr * 0.05), l: number[] = []; for (let s = 0; s + H <= x.length; s += H) { let e = 0; for (let k = 0; k < H; k++) e += x[s + k] ** 2; l.push(10 * Math.log10(e / H + 1e-10)); } l.sort((a, b) => a - b); const top = l[Math.floor(l.length * 0.95)] ?? -90, on = l.filter(v => v > Math.max(-62, top - 22)); return { rms: on.length ? 10 * Math.log10(on.reduce((a, v) => a + 10 ** (v / 10), 0) / on.length) : -90, floor: l[Math.floor(l.length * 0.05)] ?? -90 }; }

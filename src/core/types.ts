@@ -23,7 +23,7 @@ export interface Project {
   tracks: Track[]; clips: Clip[]; assets: Record<string, Asset>; patterns: Pattern[]; master: { vol: number; fx: FxInst[]; mastering: Mastering };
   loop: { on: boolean; a: number; b: number }; created: number; updated: number;
 }
-export interface Preset { id: string; name: string; fx: FxInst[]; tune?: TuneParams; fav?: boolean; tags?: string; built?: boolean; author?: string; updated?: number }
+export interface Preset { id: string; name: string; fx: FxInst[]; tune?: TuneParams; fav?: boolean; tags?: string; built?: boolean; group?: string; desc?: string; author?: string; updated?: number }
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36));
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const dbGain = (d: number) => (d <= -60 ? 0 : 10 ** (d / 20));

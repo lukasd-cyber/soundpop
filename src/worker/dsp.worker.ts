@@ -14,6 +14,8 @@ export const ops = {
   peaks: (j: { ch: Float32Array[] }) => A.peaksOf(j.ch),
   tempo: (j: { ch: Float32Array[]; sr: number }) => ({ ...A.detectBpm(j.ch, j.sr) }),
   key: (j: { ch: Float32Array[]; sr: number }) => A.detectKey(j.ch, j.sr),
+  songKey: (j: { backing: { ch: Float32Array[]; sr: number }[]; voices: { ch: Float32Array[]; sr: number }[]; midi: number[] | null; bass: number[] | null }) => A.songKey(j.backing, j.voices, j.midi, j.bass),
+  level: (j: { ch: Float32Array[]; sr: number }) => A.activeLevel(j.ch, j.sr),
   loudness: (j: { ch: Float32Array[]; sr: number }) => A.loudness(j.ch, j.sr),
   pitch: (j: { ch: Float32Array[]; sr: number }, p: (v: number) => void) => { const t = trackPitch(A.toMono(j.ch), j.sr, 70, 1100, p); return { track: t, notes: segmentNotes(t) }; },
   silence: (j: { ch: Float32Array[]; sr: number; thr: number | null; min: number }) => { const thr = j.thr ?? A.autoSilenceThreshold(j.ch, j.sr); return { thr, spans: A.findSilence(j.ch, j.sr, thr, j.min) }; },

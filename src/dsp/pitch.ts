@@ -26,6 +26,8 @@ export class PitchDetector {
       if (cmnd[lag] < 0.14) { while (lag + 1 < maxLag && cmnd[lag + 1] < cmnd[lag]) lag++; best = lag; bv = cmnd[lag]; break; }
     }
     if (best < 0) for (let lag = minLag; lag < maxLag; lag++) if (cmnd[lag] < bv) { bv = cmnd[lag]; best = lag; }
+    // a dip at half or a third of the lag that is almost as deep is the true cycle; the longer one just spans several
+    if (best > 0) for (const q of [3, 2]) { const h = Math.round(best / q); if (h < minLag) continue; let b = h; for (let l = Math.max(minLag, h - 1); l <= h + 1; l++) if (cmnd[l] < cmnd[b]) b = l; if (cmnd[b] < bv + 0.1 && cmnd[b] < 0.3) { best = b; bv = cmnd[b]; break; } }
     if (best < 1 || bv > 0.42) return { period: 0, clarity: 0 };
     const a = d[best - 1], b = d[best], c = d[best + 1] ?? b, den = a - 2 * b + c;
     let p = (best + (den > 1e-9 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0)) * dec;
