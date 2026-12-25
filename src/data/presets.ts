@@ -5,6 +5,8 @@ import { uid, type FxInst, type Preset } from '../core/types.ts';
 import { assets, chans } from '../audio/assets.ts';
 import { dsp } from '../audio/worker.ts';
 import { db } from './db.ts';
+import { chainGain } from '../audio/probe.ts';
+import { convert, fetchPreset, presetLink, type BlPreset, type Converted } from './bandlab.ts';
 type R = Record<string, number>; const f = (t: string, p: R = {}) => mkFx(t, p);
 /** Every chain is built for a voice that averages -20 dB while singing. The Level effect at the top brings each recording there. */
 export const NOMINAL = -20;
@@ -51,6 +53,12 @@ const clone = (fx: FxInst[]) => fx.map(x => ({ ...x, id: uid(), p: { ...x.p } })
 export async function putPreset(p: Preset, sync = true) { p = { ...p, updated: Date.now() }; await db.put('presets', p.id, p); await loadPresets(); if (sync) presetSync.push?.(p); }
 export async function savePreset(name: string, trackId: string, withTune: boolean) { const t = P().tracks.find(t => t.id === trackId)!; await putPreset({ id: uid(), name, fx: clone(t.fx), ...(withTune && t.tune.on ? { tune: { ...t.tune } } : {}) }); }
 export async function delPreset(id: string) { await db.del('presets', id); await loadPresets(); presetSync.del?.(id); }
+/** Saves a BandLab preset as one of yours. The first Level fits your recording to it, the last one stops it being louder or quieter than the voice going in, and a limiter catches stray peaks. */
+export async function saveBandlab(id: string, b: BlPreset): Promise<{ preset: Preset; c: Converted }> {
+  const bpm = P()?.bpm ?? 120, c = convert(b.effects, bpm); if (!c.fx.length) throw new Error(b.effects.length ? `None of the effects in “${b.name}” exist in SoundPop.` : `“${b.name}” has no effects in it.`);
+  const g = await chainGain(c.fx, bpm), fx = [f('gain'), ...c.fx, f('gain', { gain: Math.round(Math.max(-24, Math.min(24, -g)) * 10) / 10 }), f('limiter', { gain: 0, ceil: -3, rel: 80 })], preset: Preset = { id: uid(), name: b.name, desc: b.by ? `From BandLab, by ${b.by}` : 'From BandLab', tags: 'bandlab', from: presetLink(id), fx }; await putPreset(preset); return { preset, c };
+}
+export const importBandlab = async (id: string) => { const had = presets.s.list.find(p => p.from === presetLink(id)); return had ? { preset: had, c: null } : saveBandlab(id, await fetchPreset(id)); };
 const levels = new Map<string, number>();
 /** How loud the singing on a track really is, from its longest clip. null when the track has no audio yet. */
 export async function trackLevel(id: string): Promise<number | null> {

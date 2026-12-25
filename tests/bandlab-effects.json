@@ -1,0 +1,371 @@
+{
+"expGate": {
+"release": 0.2,
+"attack": 0.005,
+"threshold": -62.5
+},
+"bossGE7": {
+"gainAt400Hz": -4.6000000000000005,
+"gainAt6400Hz": -4.2,
+"level": 2.9000000000000004,
+"gainAt200Hz": -3.7,
+"gainAt1600Hz": -2.3000000000000003,
+"gainAt100Hz": 0,
+"gainAt800Hz": -4.4,
+"gainAt3200Hz": 0
+},
+"simpleStudioReverb": {
+"color": 4.699999999999999,
+"mix": 1.4000000000000001,
+"size": 2.5
+},
+"deEsser": {
+"threshold": -20.400000000000002,
+"frequency": 13932
+},
+"threeBandEq": {
+"lowGain": -10.4,
+"midGain": -0.30000000000000004,
+"highGain": 13.8,
+"midFreq": 2000,
+"lowFreq": 220,
+"midQ": 1.2000000000000002,
+"highFreq": 7000
+},
+"compressor": {
+"knee": 6.1000000000000005,
+"release": 0.069,
+"attack": 0.001,
+"ratio": 3.9000000000000004,
+"threshold": -25,
+"makeupGain": 1
+},
+"backCompr": {
+"release": 0.4,
+"makeupGain": 4.3,
+"attack": 0.065,
+"ratio": 4.7,
+"threshold": 17
+},
+"ddelay": {
+"dry": 100,
+"wet": 41,
+"time": 0.098,
+"level": 0,
+"regen": 25,
+"lpf": 2398,
+"hpf": 235,
+"stereo": 1
+},
+"la2aCompr": {
+"makeupGain": 5.100000000000001,
+"mode": "limit",
+"threshold": 9.5
+},
+"ddelayPlus2": {
+"dry": 1,
+"delayTimeMsec": 0.45,
+"lpf": 2003,
+"spread": 0.862,
+"wet": 0.15,
+"feedback": 0.1,
+"delayUnitSelection": "delayTimeBeats",
+"level": 0,
+"delayTimeBeats": "quarterNote",
+"hpf": 146
+},
+"reverbHybrid": {
+"spread": 5.4,
+"dryWetMix": 0.33,
+"irType": "chamberShort",
+"dampening": 7775,
+"roomSize": 6.800000000000001
+},
+"dimensionD": {
+"preset": "01"
+},
+"antiSqueal": {
+"amount": 0.17
+},
+"ddelayPlus": {
+"dry": 1,
+"delayTimeMsec": 0.45,
+"lpf": 2490,
+"spread": 0.85,
+"wet": 0.27,
+"feedback": 0.15,
+"delayUnitSelection": "delayTimeBeats",
+"level": 2,
+"delayTimeBeats": "halfNote",
+"hpf": 50
+},
+"univerb": {
+"dryWetMix": 0.27,
+"irType": "womensInstitute"
+},
+"compr1176": {
+"release": 7.5,
+"makeup": 0,
+"attack": 5,
+"ratio": "4",
+"gain": 10
+},
+"overdrive": {
+"amount": 0,
+"outputGain": 5,
+"tone": 14444
+},
+"filter": {
+"gain": -5.4,
+"frequency": 7866,
+"q": 0,
+"filterType": "peaking"
+},
+"pitchShifter": {
+"inputType": "vocal",
+"mix": 0.07,
+"shift": -1.0000000000000004
+},
+"beatSyncDelay2": {
+"delayTime": 0.2,
+"delayUnitSelection": "syncDelay",
+"dryWetMix": 0.23,
+"cutoff": 888,
+"feedback": 0.1105,
+"syncDelay": "quarterNote"
+},
+"pingpongDelay": {
+"cutoff": 5009,
+"spread": 0.84,
+"delayOffsetUnitSelection": "delayOffsetBeats",
+"delayOffsetBeats": "quarterNote",
+"delayOffsetSec": 0.35,
+"delayTimeSec": 0.7,
+"delayUnitSelection": "delayTimeBeats",
+"dryWetMix": 0.17,
+"feedback": 0.11900000000000001,
+"delayTimeBeats": "quarterNote"
+},
+"delay": {
+"delayTime": 0.565,
+"dryWetMix": 0.12,
+"cutoff": 2500,
+"feedback": 0.204
+},
+"bossCE5": {
+"depth": 1.8,
+"high": 2,
+"low": 3.6,
+"speed": 1.147,
+"wet": 1
+},
+"guitarCab": {
+"micModel": "shureSM57",
+"micPosition": "offAxis",
+"cabModel": "4x12CelestionVintage30"
+},
+"springReverb2": {
+"mode": "medium",
+"intensity": 41.2
+},
+"enhancer": {
+"mode": "warm",
+"dryWetMix": 0.5
+},
+"lofi": {
+"dryWetMix": 0.35,
+"downsample": 9.256197192468743,
+"bitDepth": 16
+},
+"genericAmp": {
+"treble": 5,
+"volume": 5,
+"drive": 5.300000000000001,
+"bass": 5.4,
+"mid": 2.3000000000000003,
+"presence": 7.1000000000000005,
+"staticModel": "mesaDualRectCH3"
+},
+"compander": {
+"expThreshold": -40.400000000000006,
+"makeupGain": 5.43,
+"comprThreshold": -18,
+"mode": "dynamic"
+},
+"autoFilter": {
+"frequency": 2000,
+"lfoRateUnitSelection": "syncLfoRate",
+"drive": 4.2,
+"syncLfoRate": "sixteenthNoteTriplet",
+"filterType": "lpf",
+"resonance": 1,
+"sensitivity": 3.6,
+"lfoRate": 3,
+"lfoDepth": 0
+},
+"gain2": {
+"gain": 20
+},
+"tubeScreamer": {
+"drive": 6.9,
+"level": 9.5,
+"mode": "overdrive",
+"tone": 9.5
+},
+"chorus": {
+"depth": 0.78,
+"rate": 0.4643984379003458
+},
+"phaser": {
+"rate": 0.7210702731057497
+},
+"tubeScreamer2": {
+"drive": 0,
+"level": 8.200000000000001,
+"mid": 5.800000000000001
+},
+"bossVB2": {
+"amount": 21.000000000000004,
+"speed": 6.338
+},
+"tremolo": {
+"depth": 0.765,
+"spread": 157.10000000000002,
+"rate": 0.39639489864604605
+},
+"multibandComp2": {
+"band3_release": 50,
+"band1_makeupGain": 0,
+"band1_release": 50,
+"band1_threshold": -5.800000000000001,
+"band2_attack": 50,
+"band2_makeupGain": 0,
+"band1_attack": 50,
+"band3_ratio": 4.4,
+"main_inputGain": 0,
+"band0_solo": false,
+"band0_attack": 50,
+"band1_solo": false,
+"band2_solo": false,
+"band3_solo": false,
+"band0_makeupGain": 0,
+"crossover0": 201,
+"crossover1": 1002,
+"band2_release": 50,
+"band0_ratio": 4.4,
+"crossover2": 4629,
+"band0_threshold": 0,
+"band0_release": 50,
+"band1_ratio": 4,
+"band3_makeupGain": 0,
+"band3_threshold": -5.1000000000000005,
+"main_outputGain": 0,
+"band2_ratio": 4,
+"band2_threshold": 0,
+"band3_attack": 50
+},
+"bossBD2": {
+"drive": 0,
+"level": 8.5,
+"mid": 10
+},
+"tapeSimulator": {
+"bias": 80,
+"drive": 2.268,
+"level": -1,
+"speed": 18.6554,
+"wow": 64.3
+},
+"oneKnobRoom": {
+"intensity": 24
+},
+"autoWah": {
+"depth": 13,
+"filter": 19,
+"outLevel": -0.4,
+"mode": "lpf",
+"speed": 4.898999999999999,
+"release": 0.563,
+"polarity": "positive",
+"sensitivity": 28
+},
+"visualEq": {
+"filter0Active": "true",
+"filter1Freq": 528,
+"filter1Gain": 0,
+"filter0Bandwidth": 0.23,
+"filter0Type": "peaking",
+"filter2Bandwidth": 0.44,
+"filter2Freq": 4888,
+"filter2Gain": -2.3000000000000003,
+"filter2Active": "true",
+"filter1Type": "peaking",
+"filter1Bandwidth": 0.88,
+"filter1Active": "true",
+"filter0Freq": 44,
+"filter0Gain": 2.3000000000000003,
+"filter2Type": "peaking"
+},
+"cleanLimiter": {
+"release": "slow",
+"truePeak": false,
+"attack": "slow",
+"input": -3.6000000000000005,
+"type": "lowfreqEmph",
+"threshold": -6.8999999999999995
+},
+"gain": {
+"gain": 1.5
+},
+"guitarAmp": {
+"irType": "tweedCabShort",
+"bass": 3.6,
+"drive": 5.9,
+"master": 5,
+"mid": 4.9,
+"presence": 4.9,
+"treble": 9.5
+},
+"exciter": {
+"mix": -12,
+"tune": 3066,
+"harmonics": 39.8,
+"threshold": -7.4
+},
+"stereoSpreader": {
+"upperIntensity": 1,
+"upperFrequency": 45.81735305535547,
+"lowerIntensity": 0.71
+},
+"autoPan": {
+"rateBeats": "halfNote",
+"rateHz": 0.5,
+"rateUnitSelection": "rateBeats",
+"spread": 0.7
+},
+"masteringLimiter": {
+"attack": 0.001,
+"enhance": 5.64,
+"gain": 0,
+"masterLevel": 0,
+"release": 0.7967,
+"softKnee": -5
+},
+"reverser": {
+"intervalTimeBeats": "eighthNoteTriplet",
+"intervalUnitSelection": "intervalTimeBeats",
+"dryWetMix": 0.22,
+"intervalTimeSec": 0.4499528793847513
+},
+"cabinet": {
+"irType": "twinCab"
+},
+"rossCompr": {
+"level": -14.64,
+"sustain": 23.759999999999998
+},
+"ehSmallStone": {
+"resonance": "low",
+"speed": 3.962
+}
+}

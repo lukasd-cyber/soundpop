@@ -1,0 +1,9 @@
+// Google-only sign-in, the way the live site runs. Start with: tests/run-cloud.sh google
+import { chromium } from 'playwright'; const U = 'http://localhost:4174/?e2e', b = await chromium.launch({ channel: 'chromium' }), p = await (await b.newContext({ viewport: { width: 1280, height: 780 } })).newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); const ok = (c, m) => { if (!c) throw new Error(m); }, noMail = async w => ok(!(await p.locator('input[type=email], input[type=password]').count()) && !(await p.locator('text=Forgot').count()), 'email or password shown on ' + w);
+try {
+  await p.goto(U); await p.waitForFunction(() => window.sp); ok(await p.locator('text=Create account').count() === 0, 'landing'); await p.evaluate(() => sp.createProject('Made before'));
+  for (const h of ['login', 'signup', 'reset']) { await p.evaluate(x => { location.hash = x; }, h); await p.waitForSelector('h1:has-text("Sign in")'); await noMail(h); } await p.screenshot({ path: '/tmp/shots/gonly.png' });
+  await p.click('text=Continue with Google'); await p.waitForSelector('text=Pick a username'); await p.click('text=Skip for now'); await p.waitForSelector('text=Made before'); await p.reload(); await p.waitForSelector('.nv:has-text("Gina Real-Name")'); ok(!(await p.locator('text=Pick a username').count()), 'asked again');
+  await p.click('.nv:has-text("Gina")'); await noMail('settings'); await p.fill('.modal input', 'gina_g'); await p.waitForSelector('text=gina_g is free'); await p.click('.modal form button'); await p.waitForSelector('.nv:has-text("gina_g")'); await p.click('text=Log out'); await p.waitForSelector('.nv:has-text("Sign in")'); ok(await p.locator('text=Made before').count(), 'local project gone');
+  ok(!errs.length, errs.join()); console.log('all passed');
+} catch (e) { console.log('FAIL', e.message); await p.screenshot({ path: '/tmp/shots/fail.png' }); process.exitCode = 1; } await b.close();

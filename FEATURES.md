@@ -8,12 +8,12 @@
 - Recording: count-in, punch-in, loop takes, comping, delay measurement, recovery after a crash
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
 - AutoPitch, which finds the key from the music, the singing and written notes
-- 33 effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
+- 35 effects, BandLab preset links imported with their name and effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
 - Clean-up, silence muting, alignment, timing, doubles, AutoMix, mastering, freeze, bounce. Each smart tool has before/after, cancel and undo
 - 42 instruments, 8 drum kits, piano roll, step sequencer, sampler, 46 loops
 - Export: WAV (16, 24, 32-bit), MP3, separate tracks, any section, project backup
 - Saving, version history, offline use, updating without losing work
-- Accounts with email or Google, usernames, log in by email or username, sync between devices, invitations, conflict handling, listening links, public presets. **Tested against a local stand-in, not a live Supabase project**
+- Accounts with Google and a username (email and password is built too, but switched off), sync between devices, invitations, conflict handling, listening links, public presets. **Tested against a local stand-in, not a live Supabase project**
 
 ## Works, with limits you should know
 
