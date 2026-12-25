@@ -17,11 +17,12 @@ class FxProcessor extends AudioWorkletProcessor {
   }
 }
 class RecProcessor extends AudioWorkletProcessor {
-  private buf = new Float32Array(2048); private n = 0; private on = true; private t0 = -1;
+  private buf = new Float32Array(2048); private hush = new Float32Array(128); private n = 0; private on = true; private t0 = -1;
   constructor() { super(); this.port.onmessage = () => { this.flush(); this.on = false; this.port.postMessage({ end: true }); }; }
   private flush() { if (this.n) { const c = this.buf.slice(0, this.n); this.port.postMessage({ c, t: this.t0 }, [c.buffer]); this.n = 0; } }
   process(inp: Float32Array[][]) {
-    const x = inp[0][0]; if (this.on && x) { if (!this.n) this.t0 = currentFrame; this.buf.set(x, this.n); this.n += x.length; if (this.n >= 2048) this.flush(); }
+    // a microphone that stalls gives no input at all, and a busy computer can skip frames: neither may shift what follows
+    const x = inp[0][0] ?? (this.t0 >= 0 ? this.hush : undefined); if (this.on && x) { if (this.n && currentFrame !== this.t0 + this.n) this.flush(); if (!this.n) this.t0 = currentFrame; this.buf.set(x, this.n); this.n += x.length; if (this.n >= 2048) this.flush(); }
     return this.on;
   }
 }
