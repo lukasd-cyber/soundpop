@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"bundler","lib":["ES2023","DOM","DOM.Iterable"],"jsx":"react-jsx","strict":true,"noUnusedLocals":false,"skipLibCheck":true,"noEmit":true,"types":["vite/client","node","audioworklet"],"allowImportingTsExtensions":true,"noImplicitAny":true,"strictPropertyInitialization":false},"include":["src","tests"]}
