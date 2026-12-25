@@ -9,7 +9,7 @@
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
 - 32 effects, 23 vocal chains, saved chains, chain copy, hints
 - Clean-up, silence muting, alignment, timing, doubles, AutoMix, mastering, freeze, bounce. Each smart tool has before/after, cancel and undo
-- 41 instruments, 8 drum kits, piano roll, step sequencer, sampler, 39 loops
+- 42 instruments, 8 drum kits, piano roll, step sequencer, sampler, 46 loops
 - Export: WAV (16, 24, 32-bit), MP3, separate tracks, any section, project backup
 - Saving, version history, offline use, updating without losing work
 - Accounts, sync between devices, invitations, conflict handling, listening links, public presets. **Tested against a local stand-in, not a live Supabase project**
