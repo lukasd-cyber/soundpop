@@ -95,7 +95,8 @@ create function public.decline_invite(p uuid) returns void language sql security
 -- the only way to read a share without an account: you must already hold its token
 create function public.open_share(t text) returns table (title text, path text) language sql stable security definer set search_path = '' as $$ select s.title, s.path from public.shares s where s.token = t $$;
 create function public.delete_my_account() returns void language sql security definer set search_path = '' as $$ delete from auth.users where id = auth.uid() $$;
-revoke execute on all functions in schema public from public, anon;
+-- Supabase grants everything to these roles by default, so take it all back and hand out only what the app uses
+revoke execute on all functions in schema public from public, anon, authenticated; revoke all on all tables in schema public from anon, authenticated;
 grant execute on function public.is_owner(uuid), public.can_edit(uuid), public.shares_project_with(uuid), public.safe_uuid(text), public.my_invites(), public.accept_invite(uuid), public.decline_invite(uuid), public.delete_my_account() to authenticated;
 grant execute on function public.set_username(text) to authenticated;
 grant execute on function public.open_share(text), public.username_free(text), public.username_email(text, text) to anon, authenticated;

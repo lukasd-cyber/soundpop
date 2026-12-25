@@ -20,7 +20,7 @@ Do not change the repository name or add a custom domain after people start usin
 
 Both values are safe to publish, because the database rules decide who can read what. Never put the `service_role` or a secret key anywhere in this project.
 
-**Google sign-in:** in Google Cloud Console create an OAuth client of type Web application. Set its redirect address to `https://YOUR-PROJECT.supabase.co/auth/v1/callback`. Paste the client ID and secret into **Authentication > Sign In / Providers > Google** in Supabase, and publish the consent screen so people outside your test list can use it. The Google button appears by itself once this is on.
+**Google sign-in:** in Google Cloud Console create an OAuth client of type Web application. Set its redirect address to `https://YOUR-PROJECT.supabase.co/auth/v1/callback`. Paste the client ID and secret into **Authentication > Sign In / Providers > Google** in Supabase, and publish the consent screen so people outside your test list can use it. Every sign-in button appears by itself once this is on.
 
 **Usernames:** people log in with an email or a username. The username is checked together with the password inside the database, so nobody can look up an address from a username, and ten wrong guesses pause that username for 15 minutes.
 
