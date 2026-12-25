@@ -12,7 +12,7 @@ A free vocal studio and music maker that runs in the browser. TypeScript, React 
     npm run dev            # http://localhost:5173
     npm run build          # checks types, writes dist/
 
-It works without accounts. To enable them, copy `.env.example` to `.env.local` and follow DEPLOY.md.
+It works without accounts. To enable them, follow DEPLOY.md.
 
 ## Test it
 

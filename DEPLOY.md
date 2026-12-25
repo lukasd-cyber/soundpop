@@ -15,12 +15,14 @@ Do not change the repository name or add a custom domain after people start usin
 1. Create a free project at supabase.com.
 2. Open **SQL Editor**, paste all of `supabase/migrations/0001_soundpop.sql`, and run it once. This creates the tables, the access rules, the private `audio` bucket and the `shares` bucket.
 3. In **Authentication > URL Configuration**, set **Site URL** to your link and add it to **Redirect URLs**.
-4. Leave **Confirm email** on. Invitations rely on verified addresses. Supabase's built-in email sender is only meant for testing and allows very few messages an hour, so connect a free SMTP provider under **Authentication > Emails** before inviting many people.
-5. In **Project Settings > API**, copy the project URL and the `anon` (publishable) key. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and add them as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Run **Publish** again.
+4. Leave **Confirm email** on. Without it anyone could register someone else's address and receive their invitations. Supabase's own sender only delivers to your Supabase team, so connect a free sender under **Authentication > Emails > SMTP Settings**. A Gmail account works: host `smtp.gmail.com`, port `465`, your address, and an app password from your Google account. Until then only Google sign-in works for other people, so switch the email provider off if you launch without it.
+5. Put the project URL and the publishable key in `src/data/backend.ts` and push. (Or set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as GitHub Actions variables, which win over the file.)
 
-Both values are safe to publish, because the database rules decide who can read what. Never put the `service_role` key anywhere in this project.
+Both values are safe to publish, because the database rules decide who can read what. Never put the `service_role` or a secret key anywhere in this project.
 
-**Google sign-in:** in Google Cloud Console create an OAuth client of type Web application. Set its redirect address to `https://YOUR-PROJECT.supabase.co/auth/v1/callback`. Paste the client ID and secret into **Authentication > Sign In / Providers > Google** in Supabase. Until you do this, the Google button shows an error.
+**Google sign-in:** in Google Cloud Console create an OAuth client of type Web application. Set its redirect address to `https://YOUR-PROJECT.supabase.co/auth/v1/callback`. Paste the client ID and secret into **Authentication > Sign In / Providers > Google** in Supabase, and publish the consent screen so people outside your test list can use it. The Google button appears by itself once this is on.
+
+**Usernames:** people log in with an email or a username. The username is checked together with the password inside the database, so nobody can look up an address from a username, and ten wrong guesses pause that username for 15 minutes.
 
 ## Who can see what
 

@@ -6,7 +6,7 @@ import { closeProject, flush, openProject, refresh } from '../data/projects.ts';
 import { loadPresets } from '../data/presets.ts';
 import { openDemo } from '../data/demo.ts';
 import { AskHost, Btn, MenuHost } from './controls.tsx';
-import { AuthPage, Dashboard, Listen, NewPassword } from './Account.tsx';
+import { AuthPage, ChooseUsername, Dashboard, Listen, NewPassword } from './Account.tsx';
 import Landing, { Credits } from './Landing.tsx';
 import { dismiss, toast, toasts } from './toast.ts';
 const Studio = lazy(() => import('./studio/Studio.tsx'));
@@ -19,5 +19,5 @@ export default function App() {
   const [r, setR] = useState(hash()), theme = useStore(cfg, s => s.theme), compact = useStore(cfg, s => s.compact), [err, setErr] = useState(''), id = useStore(proj, s => s.p?.id), go = (x: string) => { if (x === '') history.pushState(null, '', location.pathname + location.search); else location.hash = x; setR(x); }; useUpdates(); useEffect(() => { const f = () => setR(hash()); addEventListener('hashchange', f); addEventListener('popstate', f); void loadPresets(); void refresh(); void startCloud(); return () => { removeEventListener('hashchange', f); removeEventListener('popstate', f); }; }, []); useEffect(() => { document.documentElement.dataset.look = theme; document.documentElement.dataset.compact = String(compact); }, [theme, compact]);
   const pid = r.startsWith('studio-') ? r.slice(7) : null; useEffect(() => { setErr(''); if (pid && proj.s.p?.id !== pid) openProject(pid).catch(e => setErr(e.message)); if (!pid && proj.s.p) void closeProject(); }, [pid]); useEffect(() => { document.title = pid ? `${proj.s.p?.name ?? 'Studio'} | SoundPop` : 'SoundPop'; }, [pid, id]); const open = (x: string) => go('studio-' + x);
   let v: ReactNode; if (pid) v = err ? <div className="auth"><div><h1>This project could not be opened</h1><p>{err}</p><Btn k="pri" onClick={() => go('projects')}>Back to projects</Btn></div></div> : id === pid ? <Suspense fallback={null}><Studio key={pid} home={() => go('projects')} /></Suspense> : null; else if (r.startsWith('listen-')) v = <Listen token={r.slice(7)} go={go} />; else if (r === 'projects') v = <Dashboard open={open} go={go} />; else if (r === 'login' || r === 'signup' || r === 'reset') v = <AuthPage mode={r} go={go} />; else if (r === 'credits') v = <Credits back={() => go('')} />; else v = <Landing go={go} demo={() => void openDemo().then(open).catch(e => toast(e.message, 'error'))} />;
-  return <Guard>{v}<NewPassword /><MenuHost /><AskHost /><Toasts /></Guard>;
+  return <Guard>{v}{r === 'projects' && <ChooseUsername />}<NewPassword /><MenuHost /><AskHost /><Toasts /></Guard>;
 }

@@ -13,7 +13,7 @@
 - 42 instruments, 8 drum kits, piano roll, step sequencer, sampler, 46 loops
 - Export: WAV (16, 24, 32-bit), MP3, separate tracks, any section, project backup
 - Saving, version history, offline use, updating without losing work
-- Accounts, sync between devices, invitations, conflict handling, listening links, public presets. **Tested against a local stand-in, not a live Supabase project**
+- Accounts with email or Google, usernames, log in by email or username, sync between devices, invitations, conflict handling, listening links, public presets. **Tested against a local stand-in, not a live Supabase project**
 
 ## Works, with limits you should know
 
