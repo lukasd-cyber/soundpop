@@ -8,6 +8,7 @@
 - Recording: count-in, punch-in, loop takes, comping, delay measurement, recovery after a crash
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
 - AutoPitch, which finds the key from the music, the singing and written notes
+- AI harmonies in your key, and AI vocal and instrumental separation, both on your own device
 - Type exact values for knobs, sliders, track volume and pan
 - Lyrics panel that saves with the project and stays open while recording
 - 72 effects, 22 voice styles, volume and pan lines on every track, singing turned into notes, BandLab preset links imported with their name and effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
@@ -19,7 +20,8 @@
 
 ## Works, with limits you should know
 
-- **Splitting vocals from a song** uses the stereo position of sounds, not a trained AI model. Drums and bass often bleed through. Free models that do this well are 50 to 170 MB downloads and slow in a browser.
+- **Splitting vocals from a song** uses a published AI model (UVR MDX-Net Voc FT) that runs on the visitor's device after one download of about 55 MB. It needs WebGPU to be quick. Without it, it runs on the processor and is several times slower than the song itself. Quick split keeps the old stereo method.
+- **AI harmonies** come from SoundPop's own small network (about 44,000 numbers), trained on 368 public-domain Bach chorales. On chorales it had not seen, 77% of its harmony notes fit the real chord, against 63% for always singing a third below. It picks the notes, and the voices are your recording shifted in pitch. It leans towards simple, traditional chords.
 - **Hearing yourself with effects** uses quick versions of AutoTune, pitch and limiting that add about 5 ms, plus your device's own delay. SoundPop shows both. Noise reduction is skipped while you listen live. Recordings and exports use the full versions.
 - **BandLab imports** keep the same effects, order and settings. The processing is SoundPop's own, so the sound is close rather than identical. Amps and cabinets are the loosest match.
 - **Working together** is not live co-editing. Saves appear for others within seconds. If two people edit at once, SoundPop asks which version to keep, and keeps both if you want.
@@ -39,5 +41,5 @@
 
 ## Not included
 
-- AI harmonies, a public feed and volume automation, as the brief asked for or allowed
+- A public feed and volume automation, as the brief asked for or allowed
 - FLAC export

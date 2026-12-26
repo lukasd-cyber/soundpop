@@ -1,5 +1,6 @@
 /** Heavy offline work lives here, away from the UI and audio threads. */
 import * as A from '../dsp/analysis.ts';
+import { harmonise, type HarmonyJob } from '../dsp/harmoniser.ts';
 import { trackPitch, segmentNotes } from '../dsp/pitch.ts';
 import { renderRatioCurve } from '../dsp/psola.ts';
 import { stretchPitch, warpTime, resample } from '../dsp/stretch.ts';
@@ -18,6 +19,7 @@ export const ops = {
   level: (j: { ch: Float32Array[]; sr: number }) => A.activeLevel(j.ch, j.sr),
   loudness: (j: { ch: Float32Array[]; sr: number }) => A.loudness(j.ch, j.sr),
   pitch: (j: { ch: Float32Array[]; sr: number }, p: (v: number) => void) => { const t = trackPitch(A.toMono(j.ch), j.sr, 70, 1100, p); return { track: t, notes: segmentNotes(t) }; },
+  harmonise: (j: HarmonyJob, p: (v: number) => void) => harmonise(j, p),
   silence: (j: { ch: Float32Array[]; sr: number; thr: number | null; min: number }) => { const thr = j.thr ?? A.autoSilenceThreshold(j.ch, j.sr); return { thr, spans: A.findSilence(j.ch, j.sr, thr, j.min) }; },
   align: (j: { a: Float32Array[]; srA: number; startA: number; b: Float32Array[]; srB: number; startB: number; tight: number }) => A.alignVocals(j.a, j.srA, j.startA, j.b, j.srB, j.startB, j.tight),
   timing: (j: { ch: Float32Array[]; sr: number; start: number; grid: number; strength: number }) => A.timingMap(j.ch, j.sr, j.start, j.grid, j.strength),

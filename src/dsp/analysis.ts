@@ -44,6 +44,14 @@ export function chromaOf(ch: Float32Array[], sr0: number) {
   }
   return { all, bass };
 }
+/** The same, moment by moment: one set of twelve strengths every tenth of a second. */
+export function chromaFrames(ch: Float32Array[], sr0: number) {
+  const k = Math.max(1, Math.round(sr0 / 11025)), sr = sr0 / k, x = dec(toMono(ch), k), N = 4096, f = fftOf(N), w = hann(N), H = Math.round(sr * 0.1), c: Float32Array[] = [];
+  for (let m = 0; m < x.length; m += H) { const re = new Float32Array(N), im = new Float32Array(N), o = new Float32Array(12); let en = 0; for (let i = 0; i < N; i++) { const v = (x[m - N / 2 + i] || 0) * w[i]; re[i] = v; en += v * v; } c.push(o); if (en < 1e-4) continue; f.forward(re, im); const g = new Float32Array(N / 2); for (let b = 0; b < N / 2; b++) g[b] = Math.hypot(re[b], im[b]);
+    for (let b = Math.ceil((60 * N) / sr); b < (1600 * N) / sr; b++) { if (g[b] <= g[b - 1] || g[b] < g[b + 1]) continue; let loc = 0; for (let j = -10; j <= 10; j++) loc += g[Math.max(0, b + j)]; if (g[b] < (loc / 21) * 2) continue; const al = Math.log(g[b - 1] + 1e-9), be = Math.log(g[b] + 1e-9), ga = Math.log(g[b + 1] + 1e-9), fr = ((b + (0.5 * (al - ga)) / (al - 2 * be + ga || 1)) * sr) / N, p = 69 + 12 * Math.log2(fr / 440), r = Math.round(p); if (Math.abs(p - r) < 0.4) o[((r % 12) + 12) % 12] += Math.sqrt(g[b]); }
+    const mx = Math.max(1e-9, ...o); for (let i = 0; i < 12; i++) o[i] /= mx; }
+  return { c, hop: H / sr };
+}
 /** Which notes a voice spends its time on. Phrase endings count extra: melodies tend to come to rest on the home note. */
 export function sungNotes(ch: Float32Array[], sr: number) { const x = toMono(ch), n = segmentNotes(trackPitch(x.length > sr * 150 ? x.subarray(0, sr * 150) : x, sr)), h = new Float32Array(12); let count = 0; n.forEach((q, i) => { const d = q.e - q.s; if (d < 0.08) return; const last = i === n.length - 1 || n[i + 1].s - q.e > 0.35, r = Math.round(q.m); h[((r % 12) + 12) % 12] += Math.min(1.5, d) * (last ? 1.5 : 1); count++; }); return { h, count }; }
 export function keyFrom(parts: { h: ArrayLike<number>; w: number }[]) {
