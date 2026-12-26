@@ -4,7 +4,7 @@
 
 - Three default tracks, up to 60, folders, reorder, duplicate, colours, icons, mute, solo, volume, pan
 - Timeline: zoom, magnet and grid sizes, move, trim, split, fades, copy, paste, duplicate, reverse, pitch, speed, clip volume, undo and redo
-- Import: WAV, MP3, FLAC, M4A/AAC, OGG, AIFF, and audio from MP4. Tempo and key detection with confidence and correction
+- Import: WAV, MP3, FLAC, M4A/AAC, OGG, AIFF, and audio from MP4, added as it is. Tempo and key detection when you ask for it, with confidence and correction
 - Recording: count-in, punch-in, loop takes, comping, delay measurement, recovery after a crash
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
 - AutoPitch, which finds the key from the music, the singing and written notes
