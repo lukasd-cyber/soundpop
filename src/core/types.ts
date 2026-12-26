@@ -6,7 +6,7 @@ export interface FxInst { /** set when a voice style added it */ style?: string;
 export interface InstrState { id: string; attack: number; release: number; tone: number; octave: number; sampler?: SamplerState }
 export interface SamplerState { assetId: string; root: number; start: number; end: number; tune: number; attack: number; decay: number; sustain: number; release: number; loop: boolean }
 export interface LinePt { t: number; v: number }
-export interface Track { /** volume (dB) and pan (-1 to 1) lines along the song, on top of the fader and dial */ line?: { vol?: LinePt[]; pan?: LinePt[] }; id: string; type: TrackType; name: string; color: string; icon: string; mute: boolean; solo: boolean; vol: number; pan: number; parent: string | null; collapsed?: boolean; tune: TuneParams; fx: FxInst[]; inst?: InstrState; kit?: string; frozen?: { assetId: string; start: number } | null; monitor?: boolean }
+export interface Track { /** a double or harmony made by a tool, which AutoMix leaves at its level */ back?: boolean; /** volume (dB) and pan (-1 to 1) lines along the song, on top of the fader and dial */ line?: { vol?: LinePt[]; pan?: LinePt[] }; id: string; type: TrackType; name: string; color: string; icon: string; mute: boolean; solo: boolean; vol: number; pan: number; parent: string | null; collapsed?: boolean; tune: TuneParams; fx: FxInst[]; inst?: InstrState; kit?: string; frozen?: { assetId: string; start: number } | null; monitor?: boolean }
 export interface Take { id: string; assetId: string; delta: number; name: string }
 export interface PitchNote { id: string; s: number; e: number; m: number; to: number; amt: number }
 export interface MidiNote { id: string; p: number; s: number; l: number; v: number }

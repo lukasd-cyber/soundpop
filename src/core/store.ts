@@ -12,20 +12,23 @@ export function useStore<T extends object, R>(st: Store<T>, sel: (s: T) => R): R
   const r = useRef<{ v: R } | null>(null); return useSyncExternalStore(f => st.on(f), () => { const v = sel(st.s); if (r.current && same(r.current.v, v)) return r.current.v; r.current = { v }; return v; });
 }
 export type Panel = null | 'tune' | 'fx' | 'presets' | 'inst' | 'samples' | 'master' | 'tools' | 'takes' | 'settings' | 'project' | 'lyrics' | 'help' | 'share' | 'versions' | 'export';
-export interface UI { /** volume and pan lines are showing */ lines: boolean; lineOf: Record<string, 'vol' | 'pan'>;
+export interface UI { /** tracks chosen together, to change them all at once */ picked: string[]; /** volume and pan lines are showing */ lines: boolean; lineOf: Record<string, 'vol' | 'pan'>;
   sel: string[]; track: string | null; panel: Panel; editor: null | 'piano' | 'drum' | 'pitch' | 'viz'; editClip: string | null; pps: number; scrollX: number; scrollY: number; snap: boolean; grid: number; range: { a: number; b: number } | null; tool: 'select' | 'range' | 'split';
   playing: boolean; recording: boolean; counting: boolean; pos: number; keyboard: boolean; busy: Record<string, string>; save: 'saved' | 'saving' | 'local' | 'offline' | 'error' | 'conflict'; fxOpen: string | null; meters: boolean;
 }
 export const followPlayhead = { on: true };
-export const uiInit: UI = { lines: false, lineOf: {}, sel: [], track: null, panel: null, editor: null, editClip: null, pps: 60, scrollX: 0, scrollY: 0, snap: true, grid: 0.25, range: null, tool: 'select', playing: false, recording: false, counting: false, pos: 0, keyboard: false, busy: {}, save: 'saved', fxOpen: null, meters: true };
+export const uiInit: UI = { picked: [], lines: false, lineOf: {}, sel: [], track: null, panel: null, editor: null, editClip: null, pps: 60, scrollX: 0, scrollY: 0, snap: true, grid: 0.25, range: null, tool: 'select', playing: false, recording: false, counting: false, pos: 0, keyboard: false, busy: {}, save: 'saved', fxOpen: null, meters: true };
 export const ui = new Store<UI>({ ...uiInit });
 interface PS { p: Project; rev: number; undo: { label: string; p: Project }[]; redo: { label: string; p: Project }[] }
 export const proj = new Store<PS>({ p: null as any, rev: 0, undo: [], redo: [] });
 let lastKey = '', lastAt = 0;
 export const P = () => proj.s.p;
+/** Lets an open preview deal with a change first. Returns true when it took care of the change itself. */
+export const guard: { edit: null | ((label: string, fn: (d: Project) => void) => boolean) } = { edit: null };
+export const applyTo = (p: Project, fn: (d: Project) => void) => thaw(p, produce(p, d => { fn(d); d.updated = Date.now(); }));
 /** The single way to change a project. Edits sharing a merge key inside 900 ms collapse into one undo step. */
 export function edit(label: string, fn: (d: Project) => void, merge = '') {
-  const cur = proj.s.p, next = thaw(cur, produce(cur, d => { fn(d); d.updated = Date.now(); })); if (next === cur) return;
+  if (guard.edit?.(label, fn)) return; const cur = proj.s.p, next = thaw(cur, produce(cur, d => { fn(d); d.updated = Date.now(); })); if (next === cur) return;
   const now = Date.now(), join = merge && merge === lastKey && now - lastAt < 900; lastKey = merge; lastAt = now;
   proj.set(s => ({ p: next, rev: s.rev + 1, undo: join ? s.undo : [...s.undo.slice(-199), { label, p: cur }], redo: [] }));
 }
