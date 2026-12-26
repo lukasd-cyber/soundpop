@@ -15,10 +15,10 @@ import { pickFiles, SongBar, Timeline } from './Timeline.tsx';
 import { Headers, addMenu } from './Headers.tsx';
 import { FxPanel, PresetsPanel, TunePanel } from './Fx.tsx';
 import { Samples } from './Samples.tsx';
-import { ExportPanel, HelpPanel, InstPanel, KeyPick, MasterPanel, ProjectPanel, SettingsPanel, SharePanel, TakesPanel, ToolsPanel, VersionsPanel } from './Panels.tsx';
+import { ExportPanel, HelpPanel, InstPanel, KeyPick, LyricsPanel, MasterPanel, ProjectPanel, SettingsPanel, SharePanel, TakesPanel, ToolsPanel, VersionsPanel } from './Panels.tsx';
 import { DrumSeq, Keyboard, Piano, PitchEd } from './Editors.tsx';
-const PANELS: Record<Exclude<Panel, null>, [string, React.FC]> = { tune: ['AutoTune', TunePanel], fx: ['Effects', FxPanel], presets: ['Vocal presets', PresetsPanel], inst: ['Instruments', InstPanel], samples: ['Sounds', Samples], master: ['Mix and master', MasterPanel], tools: ['Vocal tools', ToolsPanel], takes: ['Takes', TakesPanel], settings: ['Settings', SettingsPanel], project: ['Project', ProjectPanel], help: ['Help', HelpPanel], share: ['Share', SharePanel], versions: ['Version history', VersionsPanel], export: ['Export', ExportPanel] };
-const RAIL: [Exclude<Panel, null>, string, string][] = [['tune', 'tune', 'AutoTune'], ['fx', 'fx', 'Effects'], ['presets', 'layers', 'Presets'], ['tools', 'magic', 'Tools'], ['inst', 'keys', 'Play'], ['samples', 'pads', 'Sounds'], ['master', 'disc', 'Mix'], ['settings', 'gear', 'Settings'], ['help', 'help', 'Help']];
+const PANELS: Record<Exclude<Panel, null>, [string, React.FC]> = { tune: ['AutoTune', TunePanel], fx: ['Effects', FxPanel], presets: ['Vocal presets', PresetsPanel], inst: ['Instruments', InstPanel], samples: ['Sounds', Samples], master: ['Mix and master', MasterPanel], tools: ['Vocal tools', ToolsPanel], takes: ['Takes', TakesPanel], settings: ['Settings', SettingsPanel], project: ['Project', ProjectPanel], lyrics: ['Lyrics', LyricsPanel], help: ['Help', HelpPanel], share: ['Share', SharePanel], versions: ['Version history', VersionsPanel], export: ['Export', ExportPanel] };
+const RAIL: [Exclude<Panel, null>, string, string][] = [['tune', 'tune', 'AutoTune'], ['fx', 'fx', 'Effects'], ['presets', 'layers', 'Presets'], ['lyrics', 'edit', 'Lyrics'], ['tools', 'magic', 'Tools'], ['inst', 'keys', 'Play'], ['samples', 'pads', 'Sounds'], ['master', 'disc', 'Mix'], ['settings', 'gear', 'Settings'], ['help', 'help', 'Help']];
 /** Undo during a before/after comparison means "I don't want this". */
 const undo = () => (A.trial.s.on ? A.endTrial(false) : undoStep()), redo = () => { if (!A.trial.s.on) redoStep(); };
 thawed.tell = n => toast(`${n.join(', ')} ${n.length > 1 ? 'were' : 'was'} unfrozen so you can hear the change.`);

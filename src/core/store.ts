@@ -11,7 +11,7 @@ const same = (a: any, b: any) => a === b || (Array.isArray(a) && Array.isArray(b
 export function useStore<T extends object, R>(st: Store<T>, sel: (s: T) => R): R {
   const r = useRef<{ v: R } | null>(null); return useSyncExternalStore(f => st.on(f), () => { const v = sel(st.s); if (r.current && same(r.current.v, v)) return r.current.v; r.current = { v }; return v; });
 }
-export type Panel = null | 'tune' | 'fx' | 'presets' | 'inst' | 'samples' | 'master' | 'tools' | 'takes' | 'settings' | 'project' | 'help' | 'share' | 'versions' | 'export';
+export type Panel = null | 'tune' | 'fx' | 'presets' | 'inst' | 'samples' | 'master' | 'tools' | 'takes' | 'settings' | 'project' | 'lyrics' | 'help' | 'share' | 'versions' | 'export';
 export interface UI { /** volume and pan lines are showing */ lines: boolean; lineOf: Record<string, 'vol' | 'pan'>;
   sel: string[]; track: string | null; panel: Panel; editor: null | 'piano' | 'drum' | 'pitch' | 'viz'; editClip: string | null; pps: number; scrollX: number; scrollY: number; snap: boolean; grid: number; range: { a: number; b: number } | null; tool: 'select' | 'range' | 'split';
   playing: boolean; recording: boolean; counting: boolean; pos: number; keyboard: boolean; busy: Record<string, string>; save: 'saved' | 'saving' | 'local' | 'offline' | 'error' | 'conflict'; fxOpen: string | null; meters: boolean;
@@ -40,8 +40,8 @@ export function redo() { const { undo: u, redo: r, p } = proj.s; if (!r.length) 
 export function loadProject(p: Project) { lastKey = ''; proj.set({ p, rev: 0, undo: [], redo: [] }); ui.set({ ...uiInit, snap: ui.s.snap, grid: ui.s.grid, meters: ui.s.meters, track: p.tracks.find(t => t.type === 'vocal')?.id ?? p.tracks[0]?.id ?? null }); }
 export const busy = (k: string, m: string | null) => ui.set(s => { const b = { ...s.busy }; if (m) b[k] = m; else delete b[k]; return { busy: b }; });
 /** Device-level settings. */
-export interface Settings { theme: 'dark' | 'light'; compact: boolean; countIn: number; metronome: boolean; metVol: number; metSound: string; mic: string; monitor: boolean; /** ask the browser for its smallest sound buffer */ fast: boolean; latencyMs: number; /** measured round trip for one microphone; replaces the browser's estimate */ measured: { mic: string; ms: number } | null; loopRec: boolean; punch: boolean; lowPower: boolean; favs: string[] }
-const dflt: Settings = { theme: 'dark', compact: false, countIn: 4, metronome: false, metVol: 70, metSound: 'Click', mic: '', monitor: false, fast: true, latencyMs: 0, measured: null, loopRec: false, punch: false, lowPower: false, favs: [] };
+export interface Settings { theme: 'dark' | 'light'; compact: boolean; countIn: number; metronome: boolean; metVol: number; metSound: string; mic: string; monitor: boolean; /** ask the browser for its smallest sound buffer */ fast: boolean; /** lyric text size */ lyricPx: number; latencyMs: number; /** measured round trip for one microphone; replaces the browser's estimate */ measured: { mic: string; ms: number } | null; loopRec: boolean; punch: boolean; lowPower: boolean; favs: string[] }
+const dflt: Settings = { theme: 'dark', compact: false, countIn: 4, metronome: false, metVol: 70, metSound: 'Click', mic: '', monitor: false, fast: true, lyricPx: 18, latencyMs: 0, measured: null, loopRec: false, punch: false, lowPower: false, favs: [] };
 const read = () => { try { return { ...dflt, ...JSON.parse(localStorage.getItem('soundpop.settings') || '{}') }; } catch { return dflt; } };
 export const cfg = new Store<Settings>(read());
 cfg.on(s => { try { localStorage.setItem('soundpop.settings', JSON.stringify(s)); } catch { /* storage unavailable */ } });

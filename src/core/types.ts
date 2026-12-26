@@ -20,7 +20,7 @@ export interface Clip {
 export interface Pattern { id: string; name: string; steps: number; div: number; swing: number; rows: Record<string, number[]> }
 export interface Mastering { on: boolean; preset: string; p: Record<string, number> }
 export interface Project {
-  schema: number; id: string; name: string; desc: string; cover?: string; folder?: string; bpm: number; sig: [number, number]; key: number; scale: string;
+  schema: number; id: string; name: string; desc: string; /** the words, as plain text */ lyrics?: string; cover?: string; folder?: string; bpm: number; sig: [number, number]; key: number; scale: string;
   tracks: Track[]; clips: Clip[]; assets: Record<string, Asset>; patterns: Pattern[]; master: { vol: number; fx: FxInst[]; mastering: Mastering };
   loop: { on: boolean; a: number; b: number }; created: number; updated: number;
 }
