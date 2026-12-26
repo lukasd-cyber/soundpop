@@ -13,7 +13,7 @@
 - 42 instruments, 8 drum kits, piano roll, step sequencer, sampler, 46 loops
 - Export: WAV (16, 24, 32-bit), MP3, separate tracks, any section, project backup
 - Saving, version history, offline use, updating without losing work
-- Accounts with Google and a username (email and password is built too, but switched off), sync between devices, invitations, conflict handling, listening links, public presets. **Tested against a local stand-in, not a live Supabase project**
+- Accounts with Google and a username (email and password is built too, but switched off), sync between devices, invitations, conflict handling, listening links, public presets. Tested against a local stand-in; signing in, saving and uploading have also worked on the live database
 
 ## Works, with limits you should know
 
@@ -31,7 +31,7 @@
 - Firefox, Safari, iPhone and iPad. The code avoids Chrome-only features, but only desktop Chromium and an emulated Android screen were tested
 - A real microphone, sound card or MIDI keyboard. Recording was tested with simulated input
 - Your own singing. AutoTune and the presets were tuned on three short recordings of real voices, plus synthetic ones
-- Google sign-in, password reset emails and live collaborator updates, which need a live Supabase project
+- Two real people sharing one project on the live database, and password reset emails
 - The real-time fallback for videos the browser cannot decode directly
 
 ## Not included
