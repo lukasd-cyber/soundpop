@@ -1,7 +1,8 @@
 /** The mixer. Live playback and export build exactly the same graph, so what you hear is what you get.
  *  Order per track: clip gain and fades > AutoTune > effects > volume > pan > folder > master effects > mastering > master volume. */
 import { audible, barSec, beatSec, clipEnd } from '../core/project.ts';
-import { dbGain, type Clip, type FxInst, type Project, type Track } from '../core/types.ts';
+import { dbGain, type Clip, type LinePt, type FxInst, type Project, type Track } from '../core/types.ts';
+import { lineAt, lineSteps } from '../core/line.ts';
 import { assets, clipKey } from './assets.ts';
 import { drumBuffer, PADPAN } from './drums.ts';
 import { buildFx, buildMastering, fullParams, fxSig, followsTempo, kernelNode, type FxNode } from './fx.ts';
@@ -9,21 +10,28 @@ import { instReady, playNote, prepInst } from './instruments.ts';
 export interface Handle { t: string; end: number; kill(fade?: number): void }
 interface Chain { sig: string; nodes: { id: string; n: FxNode }[]; tune: FxNode | null; latency: number }
 export class TrackNode {
-  in: GainNode; post: GainNode; vol: GainNode; pan: StereoPannerNode; an: AnalyserNode | null = null; chain: Chain = { sig: '', nodes: [], tune: null, latency: 0 }; out: AudioNode | null = null; meters = new Map<string, number[]>(); private lastFx?: FxInst[]; private lastTune?: any; private bpm = 0;
-  constructor(private g: MixGraph, public id: string) { const c = g.c; this.in = c.createGain(); this.post = c.createGain(); this.vol = c.createGain(); this.pan = c.createStereoPanner(); /* always stereo into the panner: a mono input would otherwise play 3 dB quieter than the same track with an effect on it */ this.vol.channelCount = 2; this.vol.channelCountMode = 'explicit'; this.post.connect(this.vol).connect(this.pan); if (g.live) { this.an = c.createAnalyser(); this.an.fftSize = 512; this.pan.connect(this.an); } this.in.connect(this.post); }
+  in: GainNode; post: GainNode; vol: GainNode; /** follows the volume line */ ride: GainNode; private sway: ConstantSourceNode | null = null; pan: StereoPannerNode; an: AnalyserNode | null = null; chain: Chain = { sig: '', nodes: [], tune: null, latency: 0 }; out: AudioNode | null = null; meters = new Map<string, number[]>(); private lastFx?: FxInst[]; private lastTune?: any; private bpm = 0;
+  constructor(private g: MixGraph, public id: string) { const c = g.c; this.in = c.createGain(); this.post = c.createGain(); this.vol = c.createGain(); this.ride = c.createGain(); this.pan = c.createStereoPanner(); /* always stereo into the panner: a mono input would otherwise play 3 dB quieter than the same track with an effect on it */ this.vol.channelCount = 2; this.vol.channelCountMode = 'explicit'; this.post.connect(this.vol).connect(this.ride).connect(this.pan); if (g.live) { this.an = c.createAnalyser(); this.an.fftSize = 512; this.pan.connect(this.an); } this.in.connect(this.post); }
   sync(t: Track, on: boolean, bpm: number, dest: AudioNode) {
-    const { c, live } = this.g, fz = !!t.frozen, fx = fz ? [] : t.fx.filter(f => f.on), tune = !fz && t.tune.on && t.type !== 'folder' && t.type !== 'drum', sig = `${tune ? 'T' + t.tune.range + (this.g.liveTrack === t.id ? 'L' : '') : ''}|${fx.map(f => f.id + fxSig(f)).join(',')}`;
+    const { c, live } = this.g, fz = !!t.frozen, fx = fz ? [] : t.fx.filter(f => f.on), tune = !fz && t.tune.on && t.type !== 'folder' && t.type !== 'drum', sig = `${this.g.liveTrack === t.id ? 'L' : ''}${tune ? 'T' + t.tune.range : ''}|${fx.map(f => f.id + fxSig(f)).join(',')}`;
     if (sig !== this.chain.sig || (bpm !== this.bpm && fx.some(followsTempo))) this.rebuild(t, fx, tune, sig, bpm);
     else { if (tune && t.tune !== this.lastTune) this.chain.tune!.set(t.tune as any); if (t.fx !== this.lastFx) for (const f of fx) { const p = this.lastFx?.find(q => q.id === f.id); if (p !== f && p?.p !== f.p) this.chain.nodes.find(n => n.id === f.id)?.n.set(fullParams(f)); } }
     this.lastFx = t.fx; this.lastTune = t.tune; this.bpm = bpm; const v = on ? dbGain(t.vol) : 0; if (live) { this.vol.gain.setTargetAtTime(v, c.currentTime, 0.012); this.pan.pan.setTargetAtTime(t.pan, c.currentTime, 0.012); } else { this.vol.gain.value = v; this.pan.pan.value = t.pan; }
     if (dest !== this.out) { if (this.out) try { this.pan.disconnect(this.out); } catch { /* already gone */ } this.pan.connect(dest); this.out = dest; }
   }
   private rebuild(t: Track, fx: FxInst[], tune: boolean, sig: string, bpm: number) {
-    const { c, transport } = this.g, old = this.chain, e = { bpm, transport }; this.in.disconnect(); const T = tune ? kernelNode(c, 'tune', { ...t.tune, live: this.g.liveTrack === t.id }, e, 0.3) : null, nodes = fx.map(f => ({ id: f.id, n: buildFx(c, f, e) })); let cur: AudioNode = this.in, lat = 0;
+    const { c, transport } = this.g, old = this.chain, e = { bpm, transport, live: this.g.liveTrack === t.id }; this.in.disconnect(); const T = tune ? kernelNode(c, 'tune', { ...t.tune }, e, 0.3) : null, nodes = fx.map(f => ({ id: f.id, n: buildFx(c, f, e) })); let cur: AudioNode = this.in, lat = 0;
     for (const n of [...(T ? [T] : []), ...nodes.map(x => x.n)]) { cur.connect(n.in); cur = n.out; lat += n.latency; } cur.connect(this.post); if (T) T.onMeter = m => this.meters.set('tune', m); for (const x of nodes) x.n.onMeter = m => this.meters.set(x.id, m);
     this.chain = { sig, nodes, tune: T, latency: lat }; for (const x of old.nodes) x.n.kill(); old.tune?.kill();
   }
-  kill() { this.chain.nodes.forEach(x => x.n.kill()); this.chain.tune?.kill(); [this.in, this.post, this.vol, this.pan].forEach(n => n.disconnect()); }
+  /** Follow the volume and pan lines from a to b. `first` starts afresh, otherwise it carries on from the last call. */
+  follow(t: Track, a: number, b: number, at: (p: number) => number, first: boolean, late: number) {
+    const c = this.g.c, now = this.g.live ? c.currentTime + 0.002 : 0, T = (x: number) => Math.max(now, at(x) - late), run = (P: AudioParam, p: LinePt[] | undefined, unit: number, conv: (v: number) => number, idle: number) => { if (!p?.length) { if (first) { P.cancelScheduledValues(0); P.setValueAtTime(idle, T(a)); } return; } const s = T(a); if (first) { P.cancelScheduledValues(s); P.setValueAtTime(conv(lineAt(p, a)), s); } for (const [x, v] of lineSteps(p, a, b, unit)) { const w = T(x); if (w > s) P.linearRampToValueAtTime(conv(v), w); } };
+    run(this.ride.gain, t.line?.vol, 1, dbGain, 1); if (t.line?.pan?.length && !this.sway) { this.sway = c.createConstantSource(); this.sway.offset.value = 0; this.sway.connect(this.pan.pan); this.sway.start(0); } if (this.sway) run(this.sway.offset, t.line?.pan, 3, v => v, 0);
+  }
+  /** Stay at the level reached, so nothing jumps when playback stops. */
+  rest() { const n = this.g.c.currentTime; for (const P of [this.ride.gain, this.sway?.offset]) if (P) { const v = P.value; P.cancelScheduledValues(0); P.setValueAtTime(v, n); } }
+  kill() { try { this.sway?.stop(); } catch { /* not started */ } this.sway?.disconnect(); this.chain.nodes.forEach(x => x.n.kill()); this.chain.tune?.kill(); [this.in, this.post, this.vol, this.ride, this.pan].forEach(n => n.disconnect()); }
 }
 export class MixGraph {
   tracks = new Map<string, TrackNode>(); master: GainNode; mpost: GainNode; mvol: GainNode; out: AudioNode; an: AnalyserNode[] = []; mchain: { sig: string; nodes: { id: string; n: FxNode }[]; m: FxNode | null; latency: number } = { sig: '-', nodes: [], m: null, latency: 0 }; transport: any = null; p!: Project; /** track the singer is hearing themselves through, which gets the low-delay AutoTune */ liveTrack: string | null = null; meters = new Map<string, number[]>();
@@ -32,8 +40,8 @@ export class MixGraph {
     this.p = p; const on = audible(p), ids = new Set(p.tracks.map(t => t.id)); for (const [id, n] of this.tracks) if (!ids.has(id)) { n.kill(); this.tracks.delete(id); }
     for (const t of p.tracks) if (!this.tracks.has(t.id) && (!only || only.has(t.id))) this.tracks.set(t.id, new TrackNode(this, t.id));
     for (const t of p.tracks) { const n = this.tracks.get(t.id); if (!n) continue; const par = t.parent ? this.tracks.get(t.parent) : undefined; n.sync(t, on.has(t.id), p.bpm, par ? par.in : this.master); }
-    const fx = this.opt.noMaster ? [] : p.master.fx.filter(f => f.on), ms = !this.opt.noMaster && p.master.mastering.on, sig = `${ms}|${fx.map(f => f.id + fxSig(f)).join()}|${fx.some(followsTempo) ? p.bpm : ''}`;
-    if (sig !== this.mchain.sig) { const o = this.mchain; this.master.disconnect(); const e = { bpm: p.bpm, transport: this.transport }, nodes = fx.map(f => ({ id: f.id, n: buildFx(this.c, f, e) })), m = ms ? buildMastering(this.c, p.master.mastering.p, e) : null; let cur: AudioNode = this.master, lat = 0; for (const n of [...nodes.map(x => x.n), ...(m ? [m] : [])]) { cur.connect(n.in); cur = n.out; lat += n.latency; } cur.connect(this.mpost); if (m) m.onMeter = v => this.meters.set('master', v); this.mchain = { sig, nodes, m, latency: lat }; o.nodes.forEach(x => x.n.kill()); o.m?.kill(); }
+    const fx = this.opt.noMaster ? [] : p.master.fx.filter(f => f.on), ms = !this.opt.noMaster && p.master.mastering.on, sig = `${this.liveTrack ? 'L' : ''}${ms}|${fx.map(f => f.id + fxSig(f)).join()}|${fx.some(followsTempo) ? p.bpm : ''}`;
+    if (sig !== this.mchain.sig) { const o = this.mchain; this.master.disconnect(); const e = { bpm: p.bpm, transport: this.transport, live: !!this.liveTrack }, nodes = fx.map(f => ({ id: f.id, n: buildFx(this.c, f, e) })), m = ms ? buildMastering(this.c, p.master.mastering.p, e) : null; let cur: AudioNode = this.master, lat = 0; for (const n of [...nodes.map(x => x.n), ...(m ? [m] : [])]) { cur.connect(n.in); cur = n.out; lat += n.latency; } cur.connect(this.mpost); if (m) m.onMeter = v => this.meters.set('master', v); this.mchain = { sig, nodes, m, latency: lat }; o.nodes.forEach(x => x.n.kill()); o.m?.kill(); }
     else { this.mchain.m?.set(p.master.mastering.p); for (const f of fx) this.mchain.nodes.find(n => n.id === f.id)?.n.set(fullParams(f)); }
     const v = this.opt.noMaster ? 1 : dbGain(p.master.vol); if (this.live) this.mvol.gain.setTargetAtTime(v, this.c.currentTime, 0.012); else this.mvol.gain.value = v;
   }
@@ -45,7 +53,7 @@ export class MixGraph {
   }
   /** Start everything that sounds between two project times. `first` also picks up clips already under way at `a`. */
   schedule(a: number, b: number, stopAt: number, first: boolean, at: (pos: number) => number, need?: Set<string>, only?: Set<string>, clips?: Set<string>): Handle[] {
-    const p = this.p, H: Handle[] = [], bt = beatSec(p); for (const c of p.clips) {
+    const p = this.p, H: Handle[] = [], bt = beatSec(p); if (!clips) this.follow(a, b, at, first, only); for (const c of p.clips) {
       if (c.muted || (clips && !clips.has(c.id)) || (only && !only.has(c.track)) || c.start >= b || clipEnd(c) <= a) continue; const fresh = c.start >= a, tn = this.tracks.get(c.track), t = p.tracks.find(x => x.id === c.track); if (!tn || !t || t.frozen) continue; const L = this.latency(c.track);
       if (c.kind === 'audio') { if (fresh || first) { const h = this.audio(c, tn, L, fresh ? c.start : a, Math.min(clipEnd(c), stopAt), at); if (h) H.push(h); else need?.add(c.id); } continue; }
       if (c.kind === 'midi' && t.inst) { if (!instReady(t.inst)) { need?.add(c.id); prepInst(this.c, t.inst).catch(() => {}); continue; } const g = dbGain(c.gain); for (const n of c.midi ?? []) { let s = c.start + (n.s - c.offset) * bt, l = n.l * bt; if (n.s < c.offset - 1e-6 || s >= clipEnd(c)) continue; if (s < a) { if (!first || s + l <= a + 0.05) continue; l -= a - s; s = a; } else if (s >= b) continue; l = Math.min(l, clipEnd(c) - s, stopAt - s); const v = playNote(this.c, tn.in, t.inst, n.p, Math.min(127, n.v * g), Math.max(at(s) - L, this.live ? this.c.currentTime : 0), Math.max(0.02, l)); if (v) H.push({ t: c.track, end: at(s + l) + 2, kill: () => v.stop(this.c.currentTime) }); } continue; }
@@ -55,6 +63,8 @@ export class MixGraph {
     for (const t of p.tracks) if (t.frozen && first && (!only || only.has(t.id)) && (!clips || clips.has(t.id))) { const b = assets.peek(t.frozen.assetId); if (!b) { need?.add(t.id); assets.load(t.frozen.assetId).catch(() => {}); continue; } const s = Math.max(a, t.frozen.start), off = s - t.frozen.start; if (off < b.duration && s < stopAt) { const n = this.c.createBufferSource(); n.buffer = b; n.connect(this.tracks.get(t.id)!.in); n.start(Math.max(0, at(s) - this.latency(t.id)), off, stopAt - s); H.push({ t: t.id, end: Infinity, kill: () => { try { n.stop(); } catch { /* ended */ } n.disconnect(); } }); } }
     return H;
   }
+  /** Move every track's volume and pan along its lines. */
+  follow(a: number, b: number, at: (pos: number) => number, first: boolean, only?: Set<string>) { for (const t of this.p.tracks) { const n = this.tracks.get(t.id); if (n && (!only || only.has(t.id)) && (first || t.line)) n.follow(t, a, b, at, first, this.latency(t.parent)); } }
   hit(kit: string, pad: string, v: number, when: number, dest: AudioNode) { const n = this.c.createBufferSource(), g = this.c.createGain(), pn = this.c.createStereoPanner(); n.buffer = drumBuffer(this.c, kit, pad); g.gain.value = Math.min(1.6, (v / 100) ** 1.3); pn.pan.value = PADPAN[pad] ?? 0; n.connect(g).connect(pn).connect(dest); n.start(Math.max(0, when)); n.onended = () => pn.disconnect(); return n; }
   private audio(c: Clip, tn: TrackNode, L: number, from: number, to: number, at: (p: number) => number): Handle | null {
     const buf = assets.playable(c); if (!buf) return null; let into = from - c.start, off = c.offset + into; if (off < 0) { from -= off; into -= off; off = 0; } const dur = Math.min(to - from, buf.duration - off); if (dur <= 0.0005) return { t: c.track, end: 0, kill() {} };

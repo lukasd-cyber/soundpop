@@ -19,7 +19,7 @@ export async function render(p: Project, o: RenderOpt = {}): Promise<{ ch: Float
   const b = await new Promise<AudioBuffer>((ok, no) => { o.signal?.addEventListener('abort', () => no(new Error('Cancelled'))); c.startRendering().then(ok, no); }); const s = Math.round((LEAD + g.mchain.latency) * RATE), n = Math.round(len * RATE); return { ch: [0, 1].map(i => b.getChannelData(i).slice(s, s + n)), sr: RATE };
 }
 /** One track through its own effects, at unity volume and centre pan. */
-export const renderTrack = (p: Project, t: Track, o: RenderOpt = {}) => render({ ...p, tracks: p.tracks.map(x => (x.id === t.id ? { ...x, vol: 0, pan: 0, mute: false, solo: false, parent: null, frozen: null } : { ...x, solo: false })) }, { ...o, only: new Set([t.id]), noMaster: true });
+export const renderTrack = (p: Project, t: Track, o: RenderOpt = {}) => render({ ...p, tracks: p.tracks.map(x => (x.id === t.id ? { ...x, vol: 0, pan: 0, line: undefined, mute: false, solo: false, parent: null, frozen: null } : { ...x, solo: false })) }, { ...o, only: new Set([t.id]), noMaster: true });
 export async function encode(r: { ch: Float32Array[]; sr: number }, f: { type: 'wav' | 'mp3'; sr: number; bits: 16 | 24 | 32; kbps: number }, prog?: (p: number) => void): Promise<Blob> {
   let ch = r.ch; if (f.sr !== r.sr) ch = await dsp('resample', { ch, ratio: r.sr / f.sr }); return f.type === 'wav' ? new Blob([(await dsp('wav', { ch, sr: f.sr, bits: f.bits })) as any], { type: 'audio/wav' }) : new Blob([(await dsp('mp3', { ch, sr: f.sr, kbps: f.kbps }, prog)) as any], { type: 'audio/mpeg' });
 }

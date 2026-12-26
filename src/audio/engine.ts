@@ -17,7 +17,7 @@ class Engine {
   async ready(): Promise<AudioContext> {
     if (!this.boot) this.boot = (async () => {
       if (!window.AudioWorkletNode) throw new Error('This browser cannot run the SoundPop audio engine. Try the latest Chrome, Edge, Firefox or Safari.');
-      const c = new AudioContext(/firefox/i.test(navigator.userAgent) ? { latencyHint: 'interactive' } : { sampleRate: RATE, latencyHint: cfg.s.lowPower ? 'playback' : 'interactive' }); await c.audioWorklet.addModule(procUrl); this.ctx = c; this.g = new MixGraph(c, true, c.destination); this.met = c.createGain(); this.met.connect(c.destination); this.pv = c.createGain(); this.pv.connect(c.destination);
+      const c = new AudioContext(/firefox/i.test(navigator.userAgent) ? { latencyHint: 'interactive' } : { sampleRate: RATE, latencyHint: cfg.s.lowPower ? 'playback' : cfg.s.monitor && cfg.s.fast ? 0 : 'interactive' }); await c.audioWorklet.addModule(procUrl); this.ctx = c; this.g = new MixGraph(c, true, c.destination); this.met = c.createGain(); this.met.connect(c.destination); this.pv = c.createGain(); this.pv.connect(c.destination);
       this.timer = new Worker(URL.createObjectURL(new Blob([TIMER], { type: 'text/javascript' }))); this.timer.onmessage = () => this.tick(); if (proj.s.p) this.g.sync(P()); navigator.mediaDevices?.addEventListener?.('devicechange', () => this.deviceChange()); return c;
     })().catch(e => { this.boot = null; throw e; });
     const c = await this.boot; if (c.state !== 'running') await Promise.race([c.resume(), new Promise(r => setTimeout(r, 1500))]); return c;
@@ -31,7 +31,8 @@ class Engine {
   sync(p: Project, prev?: Project) {
     if (!this.ctx) return; if (this.rec) { this.g.sync({ ...p, clips: this.view!.clips }); return; } const lat = ui.s.playing ? new Map(this.g.p.tracks.map(t => [t.id, this.g.latency(t.id)])) : null; this.g.sync(p); if (!ui.s.playing || !prev) return;
     if (p.id !== prev.id) return void this.stop(); if (p.bpm !== prev.bpm || p.loop !== prev.loop || p.sig !== prev.sig) { clearTimeout(this.pend); this.pend = setTimeout(() => ui.s.playing && this.play(this.pos()), 120); return; }
-    const ch = new Set<string>(); for (const t of p.tracks) { const o = prev.tracks.find(q => q.id === t.id); if (!o || o.frozen !== t.frozen || o.inst !== t.inst || o.kit !== t.kit || Math.abs((lat!.get(t.id) ?? 0) - this.g.latency(t.id)) > 1e-4) ch.add(t.id); }
+    const ch = new Set<string>(), moved = new Set<string>(); for (const t of p.tracks) { const o = prev.tracks.find(q => q.id === t.id); if (o && o.line !== t.line) moved.add(t.id); if (!o || o.frozen !== t.frozen || o.inst !== t.inst || o.kit !== t.kit || Math.abs((lat!.get(t.id) ?? 0) - this.g.latency(t.id)) > 1e-4) ch.add(t.id); }
+    if (moved.size) { const s = this.segs[this.segs.length - 1], a = this.posAt(this.ctx.currentTime + 0.02); if (s && this.ctx.currentTime >= s.c && a < this.sPos) this.g.follow(a, this.sPos, x => s.c + x - s.p, true, moved); }
     if (p.clips !== prev.clips) { const A = new Map(prev.clips.map(c => [c.id, c])); for (const c of p.clips) { const o = A.get(c.id); if (o !== c) { ch.add(c.track); if (o) ch.add(o.track); } A.delete(c.id); } for (const c of A.values()) ch.add(c.track); } if (p.patterns !== prev.patterns) p.clips.forEach(c => c.kind === 'drum' && ch.add(c.track)); if (ch.size) { ch.forEach(k => this.chq.add(k)); if (!this.chT) { this.flushCh(); this.chT = setTimeout(() => { this.chT = 0; if (this.chq.size) this.flushCh(); }, 110); } }
   }
   private chq = new Set<string>(); private chT: any = 0;
@@ -62,7 +63,7 @@ class Engine {
   }
   /** Late-loading clips join in as soon as they are ready. */
   late() { if (!ui.s.playing || !this.need.size || !this.ctx) return; const s = this.segs[this.segs.length - 1], now = this.ctx.currentTime; if (now < s.c) return; const p = this.g.p, ok = new Set<string>(); for (const id of this.need) { const c = p.clips.find(x => x.id === id); if (!c || c.kind !== 'audio' || assets.isReady(c)) ok.add(id); } if (!ok.size) return; ok.forEach(i => this.need.delete(i)); const a = this.posAt(now + 0.02 + this.maxLat()); if (a < this.sPos) this.H.push(...this.g.schedule(a, this.sPos, this.wrap(), true, x => s.c + x - s.p, this.need, undefined, ok)); }
-  private kill() { this.H.forEach(h => h.kill()); this.H = []; if (this.ctx) { const t = this.ctx.currentTime; this.met.gain.cancelScheduledValues(t); this.met.disconnect(); this.met = this.ctx.createGain(); this.met.gain.value = (cfg.s.metVol / 100) ** 1.5; this.met.connect(this.ctx.destination); } }
+  private kill() { this.H.forEach(h => h.kill()); this.H = []; if (this.g) this.g.tracks.forEach(t => t.rest()); if (this.ctx) { const t = this.ctx.currentTime; this.met.gain.cancelScheduledValues(t); this.met.disconnect(); this.met = this.ctx.createGain(); this.met.gain.value = (cfg.s.metVol / 100) ** 1.5; this.met.connect(this.ctx.destination); } }
   stop(ret = true) { this.starting++; if (this.rec) { void this.stopRecord(); return; } if (this.midi) return this.stopMidi(); const at = this.pos(); clearTimeout(this.pend); this.kill(); this.timer?.postMessage(0); if (this.ctx) this.g.setTransport(false, 0, 0, P().bpm); ui.set({ playing: false, counting: false, pos: ret ? this.startPos : at }); }
   pause() { if (this.rec) return void this.stopRecord(); if (this.midi) return this.stopMidi(); this.stop(false); }
   toggle() { ui.s.playing ? this.pause() : this.play().catch(e => toast(e.message, 'error')); }
@@ -94,6 +95,8 @@ class Engine {
   }
   closeMic() { if (!this.mic) return; this.mic.stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); this.mic.src.disconnect(); this.mic.mono.disconnect(); this.mic = null; this.mon = null; this.setMonitor(); }
   setMonitor() { const lt = this.mic && cfg.s.monitor ? this.rec?.track ?? ui.s.track : null; if (this.g && this.g.liveTrack !== lt) { this.g.liveTrack = lt; if (this.g.p) { const p = this.g.p, was = ui.s.playing && !this.rec; this.g.sync(p); if (was) this.resched(new Set(p.tracks.map(t => t.id))); } } if (!this.mic) return; if (this.mon) { try { this.mic.mono.disconnect(this.mon); } catch { /* gone */ } this.mon = null; } const t = ui.s.track && this.g.tracks.get(this.rec?.track ?? ui.s.track); if (cfg.s.monitor && t) { this.mic.mono.connect(t.in); this.mon = t.in; } }
+  /** Milliseconds between singing and hearing: what the device needs, and what SoundPop adds. */
+  monitorParts(track: string) { return this.ctx ? { out: this.outLat * 1000, mic: this.inLat * 1000, fx: (this.g.latency(track) + this.g.mchain.latency) * 1000 } : null; }
   monitorDelay(track: string) { return this.ctx ? (this.outLat + this.inLat + this.g.latency(track) + this.g.mchain.latency) * 1000 : 0; }
   get inLat() { return (this.mic?.stream.getAudioTracks()[0]?.getSettings() as any)?.latency || 0.01; }
   async devices() { return (await navigator.mediaDevices?.enumerateDevices?.() ?? []).filter(d => d.kind === 'audioinput'); }

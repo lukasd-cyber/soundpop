@@ -3,6 +3,7 @@ import { fftOf, hann } from './fft.ts';
 import { AutoTuneKernel, type TuneParams } from './autotune.ts';
 import { PsolaShift } from './psola.ts';
 import { midiFreq } from './scales.ts';
+import { LiveShift, LiveTune, MORE } from './more.ts';
 export type KP = Record<string, any>;
 export interface Transport { playing: boolean; ctx0: number; pos0: number; bpm: number }
 export interface Kernel {
@@ -59,7 +60,7 @@ class Comp implements Kernel {
 }
 class Limiter implements Kernel {
   latency: number; private bl: Float32Array; private br: Float32Array; private pk: Float32Array; private i = 0; private g = 1; private hold = 0; private p: KP = {}; private gr = 1; private L: number;
-  constructor(private sr: number, p: KP) { this.L = Math.round(sr * 0.004); this.latency = this.L; this.bl = new Float32Array(this.L); this.br = new Float32Array(this.L); this.pk = new Float32Array(this.L).fill(1); this.p = p; }
+  constructor(private sr: number, p: KP) { this.L = Math.round(sr * (p.live ? 0.0004 : 0.004)); this.latency = this.L; this.bl = new Float32Array(this.L); this.br = new Float32Array(this.L); this.pk = new Float32Array(this.L).fill(1); this.p = p; }
   set(p: KP) { this.p = p; }
   private tgt = 1;
   process(a: Float32Array, b: Float32Array, c: Float32Array, d: Float32Array, n: number) {
@@ -194,10 +195,12 @@ class BeatFx implements Kernel {
   private gate(u: number, div: number, bps: number) { const e = 0.004 * bps; return Math.min(1, u / e, (div - u) / e); }
 }
 /** Captures input for recording. */
+/** Noise reduction needs to hear ahead, so it steps aside while you listen to yourself. */
+class Thru implements Kernel { latency = 0; set() { /* no controls */ } process(a: Float32Array, b: Float32Array, c: Float32Array, d: Float32Array) { c.set(a); d.set(b); } }
 export const KERNELS: Record<string, (sr: number, p: KP) => Kernel> = {
-  tune: (s, p) => new Tune(s, p), shift: (s, p) => new Shift(s, p), comp: (s, p) => new Comp(s, p), limit: (s, p) => new Limiter(s, p), deess: (s, p) => new DeEss(s, p), gate: (s, p) => new Gate(s, p),
-  denoise: (s, p) => new Denoise(s, p), crush: (s, p) => new Crush(s, p), vocoder: (s, p) => new Vocoder(s, p),
+  ...MORE, tune: (s, p) => (p.live ? new LiveTune(s, p) : new Tune(s, p)), shift: (s, p) => (p.live ? new LiveShift(s, p) : new Shift(s, p)), comp: (s, p) => new Comp(s, p), limit: (s, p) => new Limiter(s, p), deess: (s, p) => new DeEss(s, p), gate: (s, p) => new Gate(s, p),
+  denoise: (s, p) => (p.live ? new Thru() : new Denoise(s, p)), crush: (s, p) => new Crush(s, p), vocoder: (s, p) => new Vocoder(s, p),
   stutter: (s, p) => new BeatFx(s, p, 'stutter'), glitch: (s, p) => new BeatFx(s, p, 'glitch'), tapestop: (s, p) => new BeatFx(s, p, 'tapestop'), reverse: (s, p) => new BeatFx(s, p, 'reverse'),
 };
 /** Latency must be known on the main thread before the node exists. */
-export function kernelLatency(kind: string, sr: number, p: KP): number { return kind === 'tune' || kind === 'shift' || kind === 'limit' || kind === 'denoise' ? KERNELS[kind](sr, p).latency : 0; }
+export function kernelLatency(kind: string, sr: number, p: KP): number { return kind === 'tune' || kind === 'shift' || kind === 'limit' || kind === 'denoise' || kind === 'harmony' ? KERNELS[kind](sr, p).latency : 0; }

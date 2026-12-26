@@ -6,7 +6,7 @@ import { assets, chans } from '../audio/assets.ts';
 import { dsp } from '../audio/worker.ts';
 import { db } from './db.ts';
 import { chainGain } from '../audio/probe.ts';
-import { convert, fetchPreset, presetLink, type BlPreset, type Converted } from './bandlab.ts';
+import { convert, CONVERTER, fetchPreset, presetIds, presetLink, type BlPreset, type Converted } from './bandlab.ts';
 type R = Record<string, number>; const f = (t: string, p: R = {}) => mkFx(t, p);
 /** Every chain is built for a voice that averages -20 dB while singing. The Level effect at the top brings each recording there. */
 export const NOMINAL = -20;
@@ -54,11 +54,20 @@ export async function putPreset(p: Preset, sync = true) { p = { ...p, updated: D
 export async function savePreset(name: string, trackId: string, withTune: boolean) { const t = P().tracks.find(t => t.id === trackId)!; await putPreset({ id: uid(), name, fx: clone(t.fx), ...(withTune && t.tune.on ? { tune: { ...t.tune } } : {}) }); }
 export async function delPreset(id: string) { await db.del('presets', id); await loadPresets(); presetSync.del?.(id); }
 /** Saves a BandLab preset as one of yours. The first Level fits your recording to it, the last one stops it being louder or quieter than the voice going in, and a limiter catches stray peaks. */
-export async function saveBandlab(id: string, b: BlPreset): Promise<{ preset: Preset; c: Converted }> {
+async function chainOf(b: BlPreset) {
   const bpm = P()?.bpm ?? 120, c = convert(b.effects, bpm); if (!c.fx.length) throw new Error(b.effects.length ? `None of the effects in “${b.name}” exist in SoundPop.` : `“${b.name}” has no effects in it.`);
-  const g = await chainGain(c.fx, bpm), fx = [f('gain'), ...c.fx, f('gain', { gain: Math.round(Math.max(-24, Math.min(24, -g)) * 10) / 10 }), f('limiter', { gain: 0, ceil: -3, rel: 80 })], preset: Preset = { id: uid(), name: b.name, desc: b.by ? `From BandLab, by ${b.by}` : 'From BandLab', tags: 'bandlab', from: presetLink(id), fx }; await putPreset(preset); return { preset, c };
+  const g = await chainGain(c.fx, bpm), fx = [f('gain'), ...c.fx, f('gain', { gain: Math.round(Math.max(-24, Math.min(24, -g)) * 10) / 10 }), f('limiter', { gain: 0, ceil: -3, rel: 80 })]; return { fx, c };
 }
-export const importBandlab = async (id: string) => { const had = presets.s.list.find(p => p.from === presetLink(id)); return had ? { preset: had, c: null } : saveBandlab(id, await fetchPreset(id)); };
+export async function saveBandlab(id: string, b: BlPreset): Promise<{ preset: Preset; c: Converted }> { const { fx, c } = await chainOf(b), preset: Preset = { id: uid(), name: b.name, desc: b.by ? `From BandLab, by ${b.by}` : 'From BandLab', tags: 'bandlab', from: presetLink(id), v: CONVERTER, fx }; await putPreset(preset); return { preset, c }; }
+/** Imported before SoundPop had some of the effects. */
+export const outdated = (p: Preset) => !!p.from && (p.v ?? 1) < CONVERTER;
+const sound = (fx: FxInst[]) => JSON.stringify(fx.map((x, i) => [x.type, x.on, i || x.type !== 'gain' ? x.p : 0]));
+/** Fetch an imported preset again and rebuild it with today's effects. Tracks in the open project that still use it unchanged are updated too, in one step you can undo. */
+export async function refreshBandlab(p: Preset): Promise<{ preset: Preset; c: Converted; tracks: number }> {
+  const id = presetIds(p.from ?? '')[0]; if (!id) throw new Error(`“${p.name}” has no BandLab link saved with it.`); const { fx, c } = await chainOf(await fetchPreset(id)), was = sound(p.fx), preset: Preset = { ...p, fx, v: CONVERTER }; await putPreset(preset);
+  const use = P()?.tracks.filter(t => t.fx.length && sound(t.fx) === was).map(t => [t.id, t.fx[0].p.gain] as const) ?? []; if (use.length) edit(`Update ${p.name}`, d => { for (const [i, g] of use) { const t = d.tracks.find(t => t.id === i)!; t.fx = clone(fx); if (t.fx[0]?.type === 'gain') t.fx[0].p.gain = g; } }); return { preset, c, tracks: use.length };
+}
+export const importBandlab = async (id: string) => { const had = presets.s.list.find(p => p.from === presetLink(id)); return had ? (outdated(had) ? refreshBandlab(had) : { preset: had, c: null }) : saveBandlab(id, await fetchPreset(id)); };
 const levels = new Map<string, number>();
 /** How loud the singing on a track really is, from its longest clip. null when the track has no audio yet. */
 export async function trackLevel(id: string): Promise<number | null> {
@@ -67,4 +76,4 @@ export async function trackLevel(id: string): Promise<number | null> {
 const fit = (l: number | null) => (l === null ? 0 : Math.round(Math.max(-18, Math.min(20, NOMINAL - l)) * 2) / 2);
 /** Set the first Level effect so the recording reaches the chain at the loudness it was designed for. */
 export async function matchLevel(id: string) { const l = await trackLevel(id); if (l === null) throw new Error('Record or import something on this track first, then match its level.'); edit('Match level', d => { const t = d.tracks.find(t => t.id === id), i = t?.fx.findIndex(f => f.type === 'gain') ?? -1; if (t && i >= 0) t.fx = t.fx.map((f, k) => (k === i ? { ...f, p: { ...f.p, gain: fit(l) } } : f)); }); return fit(l); }
-export async function applyPreset(p: Preset, trackId: string) { const g = p.fx[0]?.type === 'gain' ? fit(await trackLevel(trackId).catch(() => null)) : 0; edit(`Apply ${p.name}`, d => { const t = d.tracks.find(t => t.id === trackId); if (!t) return; t.fx = clone(p.fx); if (t.fx[0]?.type === 'gain') t.fx[0].p.gain = g; const key = t.tune.on ? t.tune.key : d.key, scale = t.tune.on ? t.tune.scale : d.scale; for (const f of t.fx) if (f.type === 'vocoder') f.p.key = key; if (p.tune) t.tune = { ...p.tune, on: true, key, scale }; }); }
+export async function applyPreset(p: Preset, trackId: string) { const g = p.fx[0]?.type === 'gain' ? fit(await trackLevel(trackId).catch(() => null)) : 0; edit(`Apply ${p.name}`, d => { const t = d.tracks.find(t => t.id === trackId); if (!t) return; t.fx = clone(p.fx); if (t.fx[0]?.type === 'gain') t.fx[0].p.gain = g; const key = t.tune.on ? t.tune.key : d.key, scale = t.tune.on ? t.tune.scale : d.scale; for (const f of t.fx) if (f.type === 'vocoder') f.p.key = key; else if (f.type === 'harmony') { f.p.key = key; f.p.scale = (scale === 'chromatic' ? d.scale : scale) === 'minor' ? 1 : 0; } if (p.tune) t.tune = { ...p.tune, on: true, key, scale }; }); }

@@ -37,7 +37,7 @@ The import tests also need `song.mp3`, `.flac`, `.m4a`, `.ogg`, `.aiff` and `.mp
 | `src/ui` | Pages and studio |
 | `supabase` | Database tables, access rules, storage rules |
 
-Playback and export build the same mixer graph (`src/audio/graph.ts`), so an export matches what you hear. The order on each track is clip volume and fades, AutoTune, effects, volume, pan, folder, then master effects, mastering and master volume. Clips start early by the exact delay of their track's effects, which keeps everything in time.
+Playback and export build the same mixer graph (`src/audio/graph.ts`), so an export matches what you hear. The order on each track is clip volume and fades, AutoTune, effects, volume, volume line, pan, folder, then master effects, mastering and master volume. Clips start early by the exact delay of their track's effects, which keeps everything in time.
 
 ## Releasing changes safely
 

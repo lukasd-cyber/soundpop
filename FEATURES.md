@@ -8,7 +8,7 @@
 - Recording: count-in, punch-in, loop takes, comping, delay measurement, recovery after a crash
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
 - AutoPitch, which finds the key from the music, the singing and written notes
-- 35 effects, BandLab preset links imported with their name and effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
+- 72 effects, 22 voice styles, volume and pan lines on every track, singing turned into notes, BandLab preset links imported with their name and effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
 - Clean-up, silence muting, alignment, timing, doubles, AutoMix, mastering, freeze, bounce. Each smart tool has before/after, cancel and undo
 - 42 instruments, 8 drum kits, piano roll, step sequencer, sampler, 46 loops
 - Export: WAV (16, 24, 32-bit), MP3, separate tracks, any section, project backup
@@ -18,7 +18,8 @@
 ## Works, with limits you should know
 
 - **Splitting vocals from a song** uses the stereo position of sounds, not a trained AI model. Drums and bass often bleed through. Free models that do this well are 50 to 170 MB downloads and slow in a browser.
-- **Hearing yourself with effects** adds your device's delay plus about 40 to 60 ms for AutoTune. SoundPop shows the total. Recording is not affected.
+- **Hearing yourself with effects** uses quick versions of AutoTune, pitch and limiting that add about 5 ms, plus your device's own delay. SoundPop shows both. Noise reduction is skipped while you listen live. Recordings and exports use the full versions.
+- **BandLab imports** keep the same effects, order and settings. The processing is SoundPop's own, so the sound is close rather than identical. Amps and cabinets are the loosest match.
 - **Working together** is not live co-editing. Saves appear for others within seconds. If two people edit at once, SoundPop asks which version to keep, and keeps both if you want.
 - **The help assistant and hints** use written answers and measurements, not an AI service.
 - **Uploaded samples** in My samples stay on one device. Samples used in a project sync with it.
