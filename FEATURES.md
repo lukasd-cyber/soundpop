@@ -8,6 +8,7 @@
 - Recording: count-in, punch-in, loop takes, comping, delay measurement, recovery after a crash
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
 - AutoPitch, which finds the key from the music, the singing and written notes
+- Type exact values for knobs, sliders, track volume and pan
 - Lyrics panel that saves with the project and stays open while recording
 - 72 effects, 22 voice styles, volume and pan lines on every track, singing turned into notes, BandLab preset links imported with their name and effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
 - Clean-up, silence muting, alignment, timing, doubles, AutoMix, mastering, freeze, bounce. Each smart tool has before/after, cancel and undo
