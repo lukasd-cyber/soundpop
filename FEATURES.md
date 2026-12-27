@@ -8,6 +8,7 @@
 - Recording: count-in, punch-in, loop takes, comping, delay measurement, recovery after a crash
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
 - AutoPitch, which finds the key from the music, the singing and written notes
+- Turn a preset into a link and import it from the same place as BandLab links, with no account needed
 - Heavy effects are prepared in the background, so big songs play without cutting out
 - Select several tracks and change them together
 - AI harmonies in your key, and AI vocal and instrumental separation, both on your own device
