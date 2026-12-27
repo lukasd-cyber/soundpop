@@ -69,20 +69,29 @@ export class Vintage implements Kernel {
   meter() { return [this.gr]; }
 }
 /** Two-pole filter pair used for band splitting. */
-class LR { private s = new Float64Array(8); private g = 0; constructor(private sr: number, f: number) { this.set(f); } set(f: number) { this.g = Math.tan((Math.PI * clamp(f, 20, this.sr * 0.45)) / this.sr); }
+class LR {
+  private g = 0; private a = 0; private r = 0; private p0 = 0; private p1 = 0; private q0 = 0; private q1 = 0; private u0 = 0; private u1 = 0; constructor(private sr: number, f: number) { this.set(f); }
+  set(f: number) { const g = Math.tan((Math.PI * clamp(f, 20, this.sr * 0.45)) / this.sr); this.g = g; this.r = g + Math.SQRT2; this.a = 1 / (1 + g * this.r); }
   /** Fourth-order split. lo + hi is flat apart from phase. */ lo = 0; hi = 0;
-  tick(x: number) { const g = this.g, k = Math.SQRT2, a = 1 / (1 + g * (g + k)), s = this.s, f = (j: number, v: number) => { const h = (v - (g + k) * s[j] - s[j + 1]) * a, b = g * h + s[j], l = g * b + s[j + 1]; s[j] = g * h + b; s[j + 1] = g * b + l; HP = h; LP = l; }; let HP = 0, LP = 0; f(0, x); const h1 = HP, l1 = LP; f(2, l1); this.lo = LP; f(4, h1); this.hi = HP; }
-  ap(x: number) { this.tick(x); return this.lo + this.hi; } }
+  tick(x: number) { const g = this.g, a = this.a, r = this.r; let h = (x - r * this.p0 - this.p1) * a, b = g * h + this.p0; const l = g * b + this.p1, h1 = h; this.p0 = g * h + b; this.p1 = g * b + l; h = (l - r * this.q0 - this.q1) * a; b = g * h + this.q0; const lo = g * b + this.q1; this.q0 = g * h + b; this.q1 = g * b + lo; this.lo = lo; h = (h1 - r * this.u0 - this.u1) * a; b = g * h + this.u0; const l3 = g * b + this.u1; this.u0 = g * h + b; this.u1 = g * b + l3; this.hi = h; }
+  /** Only the phase shift of the split, which one filter can do on its own. */
+  ap(x: number) { const g = this.g, h = (x - this.r * this.p0 - this.p1) * this.a, b = g * h + this.p0, l = g * b + this.p1; this.p0 = g * h + b; this.p1 = g * b + l; return x - 2 * Math.SQRT2 * b; }
+}
 export class MultiComp implements Kernel {
   latency = 0; private f: LR[][]; private e = [0, 0, 0, 0]; private rms = [0, 0, 0, 0]; private p: KP; private gr = [0, 0, 0, 0];
   constructor(private sr: number, p: KP) { this.f = [0, 1].map(() => Array.from({ length: 6 }, () => new LR(sr, 1000))); this.p = p; this.set(p); }
   set(p: KP) { this.p = p; const x = [p.x0, p.x1, p.x2].map((v, i, q) => Math.max(v, i ? q[i - 1] * 1.1 : 20)); for (const c of this.f) [0, 1, 2, 1, 2, 2].forEach((k, i) => c[i].set(x[k])); }
+  private G = new Float64Array([1, 1, 1, 1]); private to = new Float64Array([1, 1, 1, 1]); private st = new Float64Array(4); private sl2 = new Float64Array(8);
   process(a: F32, b: F32, c: F32, d: F32, n: number) {
-    const p = this.p, sr = this.sr, B = [0, 1, 2, 3], solo = B.some(k => p['s' + k]), at = B.map(k => coef(p['a' + k], sr)), rl = B.map(k => coef(p['r' + k], sr)), sl = B.map(k => 1 / p['q' + k] - 1), mk = B.map(k => (solo && !p['s' + k] ? 0 : db(p['g' + k]))), kq = coef(6, sr), pi = db(p.input), po = db(p.out), v = [new Float64Array(4), new Float64Array(4)]; this.gr = [0, 0, 0, 0];
-    for (let i = 0; i < n; i++) {
-      for (let ch = 0; ch < 2; ch++) { const f = this.f[ch], o = v[ch], x = (ch ? b[i] : a[i]) * pi; f[0].tick(x); const l0 = f[0].lo, h0 = f[0].hi; o[0] = f[4].ap(f[3].ap(l0)); f[1].tick(h0); const l1 = f[1].lo, h1 = f[1].hi; o[1] = f[5].ap(l1); f[2].tick(h1); o[2] = f[2].lo; o[3] = f[2].hi; }
-      let L = 0, R = 0; for (const k of B) { const q = Math.max(v[0][k] ** 2, v[1][k] ** 2); this.rms[k] += (q - this.rms[k]) * kq; const o = 10 * Math.log10(this.rms[k] * 1.8 + 1e-12) - p['t' + k], g = o > 3 ? o * sl[k] : o > -3 ? (sl[k] * (o + 3) ** 2) / 12 : 0; this.e[k] += (g - this.e[k]) * (g < this.e[k] ? at[k] : rl[k]); if (this.e[k] < this.gr[k]) this.gr[k] = this.e[k]; const G = db(this.e[k]) * mk[k]; L += v[0][k] * G; R += v[1][k] * G; }
-      c[i] = L * po; d[i] = R * po;
+    // levels are followed on every sample, gains are worked out every eighth and glide in between
+    const p = this.p, sr = this.sr, V = this.sl2, R8 = 8, solo = !!(p.s0 || p.s1 || p.s2 || p.s3), kq = coef(6, sr), pi = db(p.input), po = db(p.out); this.gr[0] = this.gr[1] = this.gr[2] = this.gr[3] = 0;
+    for (let i0 = 0; i0 < n; i0 += R8) { const m = Math.min(n, i0 + R8);
+      for (let k = 0; k < 4; k++) { const sl = 1 / p['q' + k] - 1, o = 10 * Math.log10(this.rms[k] * 1.8 + 1e-12) - p['t' + k], g = o > 3 ? o * sl : o > -3 ? (sl * (o + 3) ** 2) / 12 : 0, co = 1 - (1 - coef(p[(g < this.e[k] ? 'a' : 'r') + k], sr)) ** R8; this.e[k] += (g - this.e[k]) * co; if (this.e[k] < this.gr[k]) this.gr[k] = this.e[k]; this.to[k] = db(this.e[k]) * (solo && !p['s' + k] ? 0 : db(p['g' + k])); this.st[k] = (this.to[k] - this.G[k]) / R8; }
+      for (let i = i0; i < m; i++) {
+        for (let ch = 0; ch < 2; ch++) { const f = this.f[ch], x = (ch ? b[i] : a[i]) * pi, z = ch * 4; f[0].tick(x); V[z] = f[4].ap(f[3].ap(f[0].lo)); f[1].tick(f[0].hi); V[z + 1] = f[5].ap(f[1].lo); f[2].tick(f[1].hi); V[z + 2] = f[2].lo; V[z + 3] = f[2].hi; }
+        let L = 0, R = 0; for (let k = 0; k < 4; k++) { const x = V[k], y = V[k + 4], q = Math.max(x * x, y * y); this.rms[k] += (q - this.rms[k]) * kq; const G = (this.G[k] += this.st[k]); L += x * G; R += y * G; }
+        c[i] = L * po; d[i] = R * po;
+      }
     }
   }
   meter() { return [Math.min(...this.gr)]; }
@@ -97,13 +106,13 @@ export class Shaper implements Kernel {
 }
 /** Turns down whistling, harsh rings that stick out of the 1.5 to 8 kHz range. */
 export class Squeal implements Kernel {
-  latency = 0; private s: Float64Array[]; private e: Float64Array; private g: Float64Array; private F: number[]; private p: KP;
-  constructor(private sr: number, p: KP) { this.F = Array.from({ length: 10 }, (_, i) => 1500 * 2 ** (i * 0.27)); this.s = [0, 1].map(() => new Float64Array(20)); this.e = new Float64Array(10); this.g = new Float64Array(10); this.p = p; } set(p: KP) { this.p = p; }
+  latency = 0; private s: Float64Array[]; private e: Float64Array; private g: Float64Array; private K: Float64Array; private p: KP;
+  constructor(private sr: number, p: KP) { this.K = Float64Array.from({ length: 10 }, (_, i) => Math.tan((Math.PI * 1500 * 2 ** (i * 0.27)) / sr)); this.s = [0, 1].map(() => new Float64Array(20)); this.e = new Float64Array(10); this.g = new Float64Array(10); this.p = p; } set(p: KP) { this.p = p; }
   process(a: F32, b: F32, c: F32, d: F32, n: number) {
-    const amt = this.p.amount / 100, ke = coef(12, this.sr), kg = coef(25, this.sr), K = this.F.map(f => Math.tan((Math.PI * f) / this.sr)), k = 1 / 5.5;
+    const amt = this.p.amount / 100, ke = coef(12, this.sr), kg = coef(25, this.sr), K = this.K, k = 1 / 5.5, kg8 = 1 - (1 - kg) ** 8;
     for (let i = 0; i < n; i++) {
-      let m = 0; for (let j = 0; j < 10; j++) m += this.e[j]; m = m / 10 + 1e-9; let L = a[i], R = b[i];
-      for (let j = 0; j < 10; j++) { const over = 10 * Math.log10((this.e[j] + 1e-12) / m) - 3.5, want = over > 0 ? 1 - db(-Math.min(24, over * 2.6) * amt) : 0; this.g[j] += (want - this.g[j]) * kg; const G = K[j], A = 1 / (1 + G * (G + k)); let en = 0; for (let ch = 0; ch < 2; ch++) { const s = this.s[ch], x = ch ? b[i] : a[i], h = (x - (G + k) * s[2 * j] - s[2 * j + 1]) * A, bp = G * h + s[2 * j], lp = G * bp + s[2 * j + 1]; s[2 * j] = G * h + bp; s[2 * j + 1] = G * bp + lp; const v = bp * k; en += v * v; if (ch) R -= v * this.g[j]; else L -= v * this.g[j]; } this.e[j] += (en - this.e[j]) * ke; }
+      if ((i & 7) === 0) { let m = 0; for (let j = 0; j < 10; j++) m += this.e[j]; m = m / 10 + 1e-9; for (let j = 0; j < 10; j++) { const over = 10 * Math.log10((this.e[j] + 1e-12) / m) - 3.5, want = over > 0 ? 1 - db(-Math.min(24, over * 2.6) * amt) : 0; this.g[j] += (want - this.g[j]) * kg8; } } let L = a[i], R = b[i];
+      for (let j = 0; j < 10; j++) { const G = K[j], A = 1 / (1 + G * (G + k)); let en = 0; for (let ch = 0; ch < 2; ch++) { const s = this.s[ch], x = ch ? b[i] : a[i], h = (x - (G + k) * s[2 * j] - s[2 * j + 1]) * A, bp = G * h + s[2 * j], lp = G * bp + s[2 * j + 1]; s[2 * j] = G * h + bp; s[2 * j + 1] = G * bp + lp; const v = bp * k; en += v * v; if (ch) R -= v * this.g[j]; else L -= v * this.g[j]; } this.e[j] += (en - this.e[j]) * ke; }
       c[i] = L; d[i] = R;
     }
   }

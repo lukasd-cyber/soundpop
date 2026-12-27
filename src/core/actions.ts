@@ -2,7 +2,7 @@ import type { KeyOf } from '../dsp/harmoniser.ts';
 import { aiSeparate } from '../audio/separate.ts';
 /** User-level editing commands. All of them are undoable and leave source audio untouched. */
 import { audioClip, barSec, beatSec, blankClip, clipEnd, newPattern, newTrack, projectEnd, slice, splitClip, takeOffset } from './project.ts';
-import { applyTo, guard as editGuard, edit, P, proj, ui, Store, busy } from './store.ts';
+import { aim, applyTo, guard as editGuard, edit, P, proj, ui, Store, busy } from './store.ts';
 import { clamp, MAX_TRACKS, uid, type Asset, type Clip, type Project, type Track, type TrackType, type LinePt } from './types.ts';
 import { assets, chans, importFile } from '../audio/assets.ts';
 import { dsp } from '../audio/worker.ts';
@@ -84,6 +84,7 @@ export const trial = new Store<{ on: null | { label: string; key?: string; note?
 let trialing = false; const quietly = (f: () => void) => { trialing = true; try { f(); } finally { trialing = false; } };
 // anything edited while comparing belongs to the version being kept
 proj.on((s, prev) => { const t = trial.s.on; if (t && !trialing && s.p !== prev.p && s.p?.id === t.after.id) trial.set({ on: t.side === 'after' ? { ...t, after: s.p } : null }); });
+ui.on((s, p) => { if (s.sel !== p.sel && s.sel.length) aim.on = 'clip'; });
 /** Nothing made by a tool may vanish because something else was done next. Looping, soloing and muting are part of listening, so they apply to both sides and the preview stays open. Any other change keeps the preview first. */
 editGuard.edit = (label, fn) => {
   const t = trial.s.on; if (!t || trialing || t.after.id !== P()?.id) return false;

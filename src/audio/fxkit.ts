@@ -2,7 +2,7 @@
 import { Biquad, kernelLatency } from '../dsp/kernels.ts';
 export interface Param { k: string; n: string; min: number; max: number; d: number; u?: string; log?: boolean; step?: number; opts?: string[] }
 export interface FxNode { in: AudioNode; out: AudioNode; latency: number; set(p: Record<string, number>, now?: boolean): void; transport?(t: any): void; kill(): void; onMeter?: (m: number[]) => void }
-export interface Env { bpm: number; transport?: any; /** the singer is listening to themselves through this, so nothing may wait */ live?: boolean }
+export interface Env { bpm: number; transport?: any; /** effects that can report levels, and whether anyone is looking */ ports?: MessagePort[]; watch?: boolean; /** the singer is listening to themselves through this, so nothing may wait */ live?: boolean }
 export interface FxDef { id: string; name: string; cat: string; desc: string; params: Param[]; build(c: BaseAudioContext, p: Record<string, number>, e: Env): FxNode; rebuild?: string[]; /** seconds it rings on */ tail?: (p: Record<string, number>) => number; /** built around the tempo */ tempo?: boolean }
 export const p = (k: string, n: string, min: number, max: number, d: number, u = '', x: Partial<Param> = {}): Param => ({ k, n, min, max, d, u, ...x });
 export const hz = (k: string, n: string, min: number, max: number, d: number) => p(k, n, min, max, d, 'Hz', { log: true });
@@ -14,7 +14,7 @@ export const G = (c: BaseAudioContext, v = 1) => { const g = c.createGain(); g.g
 export const F = (c: BaseAudioContext, t: BiquadFilterType, f: number, q = 0.707, g = 0) => { const b = c.createBiquadFilter(); b.type = t; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
 export const link = (...n: AudioNode[]) => { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); };
 export function kernelNode(c: BaseAudioContext, kind: string, params: any, e: Env, tail = 0.5): FxNode {
-  const n = new AudioWorkletNode(c, 'sp-fx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { kind, params: e.live ? { ...params, live: true } : params, transport: e.transport, tail: tail + 0.2 } });
+  const n = new AudioWorkletNode(c, 'sp-fx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { kind, params: e.live ? { ...params, live: true } : params, transport: e.transport, tail: tail + 0.2, watch: !!e.watch } }); e.ports?.push(n.port);
   const o: FxNode = { in: n, out: n, latency: kernelLatency(kind, c.sampleRate, e.live ? { ...params, live: true } : params) / c.sampleRate, set: q => n.port.postMessage({ set: q }), transport: t => n.port.postMessage({ transport: t }), kill: () => { n.port.postMessage({ kill: 1 }); n.port.onmessage = null; n.disconnect(); } };
   n.port.onmessage = m => { if (m.data) o.onMeter?.(m.data); }; return o;
 }
@@ -41,7 +41,7 @@ export function impulse(c: BaseAudioContext, type: number, decay: number, damp: 
   const sr = c.sampleRate, R = [[0.012, 9, 0.7], [0.006, 14, 0.5], [0.02, 10, 0.8], [0.002, 0, 0.25], [0.034, 8, 1], [0.05, 6, 1.2], [0.075, 5, 1.1], [0.004, 0, 0.3], [0.06, 3, 1.6]][type], len = Math.max(2400, Math.floor(sr * Math.min(9, decay * 1.15))), b = c.createBuffer(2, len, sr); let seed = 1234 + type * 77; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 1073741823.5 - 1; };
   for (let ch = 0; ch < 2; ch++) {
     const x = b.getChannelData(ch); let l1 = 0, l2 = 0; const build = R[2] * 0.03 * sr;
-    for (let i = 0; i < len; i++) { const t = i / sr, env = Math.exp((-6.9 * t) / decay) * Math.min(1, i / build + 0.15), f = damp * Math.exp(-t * 1.4 / decay) + 900, a = 1 - Math.exp((-2 * Math.PI * Math.min(f, sr * 0.45)) / sr); const s = rnd(); l1 += a * (s - l1); l2 += a * (l1 - l2); x[i] = (type === 3 ? l1 : l2) * env; }
+    let a = 0, fall = 1; const drop = Math.exp(-6.9 / decay / sr), one = type === 3; for (let i = 0; i < len; i++) { if (!(i & 31)) a = 1 - Math.exp((-2 * Math.PI * Math.min(damp * Math.exp((-i / sr) * 1.4 / decay) + 900, sr * 0.45)) / sr); const s = rnd(); l1 += a * (s - l1); l2 += a * (l1 - l2); x[i] = (one ? l1 : l2) * fall * (i < build ? Math.min(1, i / build + 0.15) : 1); fall *= drop; }
     for (let k = 0; k < R[1]; k++) { const i = Math.floor(sr * R[0] * (1 + k * 0.62 + (rnd() + 1) * 0.35)); if (i < len) x[i] += (k % 2 ? -1 : 1) * 1.1 * Math.exp(-k * 0.28); }
     if (type === 7) for (let k = 1; k < 14; k++) { const o = Math.floor(sr * 0.033 * k * (1 + ch * 0.03)); for (let i = 0; i < 900 && o + i < len; i++) x[o + i] += Math.sin(i * i * 0.00042 + k) * Math.exp(-i / 260 - k * 0.35) * 0.9; }
     if (type === 8) { let ph = 0; for (let i = 0; i < len; i++) { ph += 0.00018; x[i] *= 0.75 + 0.25 * Math.sin(ph + ch * 1.6); } }

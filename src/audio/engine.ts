@@ -2,13 +2,15 @@
 import procUrl from '../worklet/processor.ts?worker&url';
 import { audible, audioClip, blankClip, barSec, beatSec, carve, clipEnd, projectEnd } from '../core/project.ts';
 import { busy, cfg, edit, followPlayhead, P, proj, ui } from '../core/store.ts';
-import { uid, type Clip, type Project, type Take } from '../core/types.ts';
+import { uid, type Clip, type Project, type Take, type Track } from '../core/types.ts';
 import { db } from '../data/db.ts';
 import { assets, RATE } from './assets.ts';
-import { MixGraph, type Handle } from './graph.ts';
+import { kitchen } from './ahead.ts';
+import { MixGraph, type Ahead, type Handle, type TrackNode } from './graph.ts';
 import { playNote, prepInst, type Voice } from './instruments.ts';
 import { toast } from '../ui/toast.ts';
 const TIMER = `let h;onmessage=e=>{clearInterval(h);if(e.data)h=setInterval(()=>postMessage(0),e.data)}`;
+const LEVEL: Record<number, Float32Array<ArrayBuffer>> = {};
 interface Seg { c: number; p: number }
 class Engine {
   ctx: AudioContext | null = null; g!: MixGraph; private boot: Promise<AudioContext> | null = null; private timer: Worker | null = null; private H: Handle[] = []; private segs: Seg[] = []; private sPos = 0; private sCtx = 0; private first = false; private need = new Set<string>(); private met!: GainNode; private pv!: GainNode; private startPos = 0; private view: Project | null = null; private pend: any = 0; private starting = 0; private nextBeat = 0;
@@ -28,10 +30,21 @@ class Engine {
   pos() { if (!ui.s.playing || !this.ctx) return ui.s.pos; const t = this.ctx.currentTime - this.outLat; return this.segs.length && t < this.segs[0].c ? this.segs[0].p : this.posAt(t); }
   countLeft() { return this.ctx && this.segs.length ? this.segs[0].c - (this.ctx.currentTime - this.outLat) : 0; }
   private maxLat() { let m = 0; for (const t of this.g.p.tracks) m = Math.max(m, this.g.latency(t.id)); return m; }
+  /** A track someone is singing into, playing or adjusting stays live, so every move is heard straight away. */
+  private hot(t: Track) { const s = ui.s, on = s.track === t.id; return this.g?.liveTrack === t.id || this.rec?.track === t.id || this.midi?.track === t.id || (!!s.editor && !!s.editClip && P().clips.find(c => c.id === s.editClip)?.track === t.id) || (on && (t.type === 'instrument' || t.type === 'drum' || s.panel === 'tune' || s.panel === 'fx' || s.panel === 'presets' || s.panel === 'inst')); }
+  /** Point every track at its finished sound where there is one. Returns the tracks that switched at once; while playing, others fade over. */
+  private lanes(p: Project, fade = false): Set<string> { const ch = new Set<string>(); if (!this.g) return ch; for (const t of p.tracks) { const n = this.g.tracks.get(t.id); if (!n) continue; const hot = this.hot(t); n.watch(hot); const w = hot ? null : kitchen.get(p, t); if (w === n.ahead) continue; if (fade && ui.s.playing && !n.both) this.swap(t, n, w); else { n.both = false; n.use(w); ch.add(t.id); } } return ch; }
+  private swap(t: Track, n: TrackNode, w: Ahead | null) {
+    const c = this.ctx!, s = this.segs[this.segs.length - 1], now = c.currentTime; if (!s || now < s.c) return void this.again(); const old = this.H.filter(h => h.t === t.id); n.both = true; const was = n.ahead; n.ahead = w; this.g.sync(this.g.p); /* building effects takes a moment, so schedule up to where we need to be */ this.tick(); const T = c.currentTime + 0.05 + this.maxLat(), a = this.posAt(T); if (a >= this.sPos - 0.02) { n.ahead = was; n.both = false; this.g.sync(this.g.p); return void this.again(); }
+    this.H.push(...this.g.schedule(a, this.sPos, this.wrap(), true, x => s.c + x - s.p, this.need, new Set([t.id]))); n.use(w, T); setTimeout(() => { old.forEach(h => h.kill()); this.H = this.H.filter(h => !old.includes(h)); if (n.both) { n.both = false; if (this.g.tracks.get(t.id) === n) this.g.sync(this.g.p); } }, (T - c.currentTime) * 1000 + 90);
+  }
+  private againT: any = 0; private again() { clearTimeout(this.againT); this.againT = setTimeout(() => this.refresh(), 350); }
+  /** Something other than the project changed: a finished sound arrived, or another track was opened. */
+  refresh() { if (!this.g?.p || this.rec) return; const ch = this.lanes(this.g.p, true); if (ch.size) { this.g.sync(this.g.p); if (ui.s.playing) this.resched(ch); } }
   sync(p: Project, prev?: Project) {
-    if (!this.ctx) return; if (this.rec) { this.g.sync({ ...p, clips: this.view!.clips }); return; } const lat = ui.s.playing ? new Map(this.g.p.tracks.map(t => [t.id, this.g.latency(t.id)])) : null; this.g.sync(p); if (!ui.s.playing || !prev) return;
+    kitchen.poke(); if (!this.ctx) return; if (this.rec) { /* nothing switches over during a take */ this.g.sync({ ...p, clips: this.view!.clips }); return; } const lat = ui.s.playing ? new Map(this.g.p.tracks.map(t => [t.id, this.g.latency(t.id)])) : null; const sw = this.lanes(p); this.g.sync(p); if (!ui.s.playing || !prev) return;
     if (p.id !== prev.id) return void this.stop(); if (p.bpm !== prev.bpm || p.loop !== prev.loop || p.sig !== prev.sig) { clearTimeout(this.pend); this.pend = setTimeout(() => ui.s.playing && this.play(this.pos()), 120); return; }
-    const ch = new Set<string>(), moved = new Set<string>(); for (const t of p.tracks) { const o = prev.tracks.find(q => q.id === t.id); if (o && o.line !== t.line) moved.add(t.id); if (!o || o.frozen !== t.frozen || o.inst !== t.inst || o.kit !== t.kit || Math.abs((lat!.get(t.id) ?? 0) - this.g.latency(t.id)) > 1e-4) ch.add(t.id); }
+    const ch = new Set<string>(sw), moved = new Set<string>(); for (const t of p.tracks) { const o = prev.tracks.find(q => q.id === t.id); if (o && o.line !== t.line) moved.add(t.id); if (!o || o.frozen !== t.frozen || o.inst !== t.inst || o.kit !== t.kit || Math.abs((lat!.get(t.id) ?? 0) - this.g.latency(t.id)) > 1e-4) ch.add(t.id); }
     if (moved.size) { const s = this.segs[this.segs.length - 1], a = this.posAt(this.ctx.currentTime + 0.02); if (s && this.ctx.currentTime >= s.c && a < this.sPos) this.g.follow(a, this.sPos, x => s.c + x - s.p, true, moved); }
     if (p.clips !== prev.clips) { const A = new Map(prev.clips.map(c => [c.id, c])); for (const c of p.clips) { const o = A.get(c.id); if (o !== c) { ch.add(c.track); if (o) ch.add(o.track); } A.delete(c.id); } for (const c of A.values()) ch.add(c.track); } if (p.patterns !== prev.patterns) p.clips.forEach(c => c.kind === 'drum' && ch.add(c.track)); if (ch.size) { ch.forEach(k => this.chq.add(k)); if (!this.chT) { this.flushCh(); this.chT = setTimeout(() => { this.chT = 0; if (this.chq.size) this.flushCh(); }, 110); } }
   }
@@ -43,7 +56,7 @@ class Engine {
   }
   private wrap() { const l = this.g.p.loop, s = this.segs[this.segs.length - 1]; return l.on && l.b - l.a > 0.05 && s && s.p < l.b - 0.001 ? l.b : Infinity; }
   async play(from = ui.s.pos, countIn = 0) {
-    followPlayhead.on = true;     const tok = ++this.starting, c = await this.ready(), p = this.view ?? P(); this.kill(); this.g.sync(p);
+    followPlayhead.on = true;     const tok = ++this.starting, c = await this.ready(), p = this.view ?? P(); this.kill(); this.g.sync(p); if (this.lanes(p).size) this.g.sync(p);
     // have what sounds first ready before the transport moves
     const on = audible(p), wait: Promise<any>[] = []; for (const k of p.clips) if (on.has(k.track) && k.start < from + 6 && clipEnd(k) > from) { if (k.kind === 'audio' && !assets.isReady(k)) wait.push(assets.prepare(k).catch(() => {})); else if (k.kind === 'midi') wait.push(prepInst(c, p.tracks.find(t => t.id === k.track)?.inst).catch(() => {})); }
     if (wait.length) { busy('play', 'Loading audio'); await Promise.race([Promise.all(wait), new Promise(r => setTimeout(r, 5000))]); busy('play', null); if (tok !== this.starting) return; }
@@ -52,7 +65,7 @@ class Engine {
     this.g.setTransport(true, t0, from, p.bpm); ui.set({ playing: true, counting: countIn > 0 }); this.tick(); this.timer!.postMessage(25);
   }
   private tick() {
-    const c = this.ctx!; if (!ui.s.playing) return; const p = this.g.p, hz = c.currentTime + (document.hidden ? 1.6 : 0.3) + this.maxLat();
+    const c = this.ctx!; if (!ui.s.playing) return; const p = this.g.p, hz = c.currentTime + (document.hidden ? 1.6 : 0.8) + this.maxLat();
     for (let i = 0; i < 20 && this.sCtx < hz; i++) {
       const w = this.wrap(), c0 = this.sCtx, p0 = this.sPos, at = (x: number) => c0 + x - p0, e = Math.min(p0 + (hz - c0), w); this.H.push(...this.g.schedule(p0, e, w, this.first, at, this.need)); this.first = false;
       if (cfg.s.metronome || (this.rec && cfg.s.metronome)) { const b = beatSec(p) * (4 / p.sig[1]); for (let k = Math.ceil((p0 - 1e-6) / b); k * b < e - 1e-6; k++) this.click(at(k * b), k % p.sig[0] === 0); }
@@ -84,7 +97,7 @@ class Engine {
   noteOff(k: string) { this.want.delete(k); this.midiOff(k); const v = this.held.get(k); if (v) { v.stop(this.ctx!.currentTime); this.held.delete(k); } }
   async tapNote(track: string, midi: number, vel = 100, dur = 0.25) { const c = await this.ready(), t = P().tracks.find(x => x.id === track); if (!t?.inst) return; await prepInst(c, t.inst); const n = this.g.tracks.get(track); if (n) playNote(c, n.in, t.inst, midi, vel, c.currentTime + 0.002, dur); }
   async tapDrum(track: string, pad: string, vel = 100) { const c = await this.ready(), t = P().tracks.find(x => x.id === track), n = this.g.tracks.get(track); if (t && n) this.g.hit(t.kit ?? 'pop', pad, vel, c.currentTime + 0.002, n.in); }
-  level(id: string | 'master' | 'mic'): number { const f = (a?: AnalyserNode | null) => { if (!a) return 0; const x = new Float32Array(a.fftSize); a.getFloatTimeDomainData(x); let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); return p; }; if (!this.ctx) return 0; if (id === 'mic') return f(this.mic?.an); if (id === 'master') return Math.max(f(this.g.an[0]), f(this.g.an[1])); return f(this.g.tracks.get(id)?.an); }
+  level(id: string | 'master' | 'mic'): number { const f = (a?: AnalyserNode | null) => { if (!a) return 0; const x = (LEVEL[a.fftSize] ??= new Float32Array(a.fftSize)); a.getFloatTimeDomainData(x); let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); return p; }; if (!this.ctx) return 0; if (id === 'mic') return f(this.mic?.an); if (id === 'master') return Math.max(f(this.g.an[0]), f(this.g.an[1])); return f(this.g.tracks.get(id)?.an); }
   // microphone
   async openMic(): Promise<void> {
     const c = await this.ready(), want = cfg.s.mic; if (this.mic && this.mic.id === want && this.mic.stream.active) return; this.closeMic(); if (!navigator.mediaDevices?.getUserMedia) throw new Error('Recording needs a secure (https) page and a browser with microphone support.');
@@ -94,7 +107,7 @@ class Engine {
     const src = c.createMediaStreamSource(st), an = c.createAnalyser(), mono = c.createGain(); an.fftSize = 512; mono.channelCount = 1; mono.channelCountMode = 'explicit'; src.connect(mono).connect(an); this.mic = { stream: st, src, an, mono, id: want }; st.getAudioTracks()[0].onended = () => { toast('The microphone was disconnected.', 'error'); if (this.rec) void this.stopRecord(); this.closeMic(); }; this.setMonitor();
   }
   closeMic() { if (!this.mic) return; this.mic.stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); this.mic.src.disconnect(); this.mic.mono.disconnect(); this.mic = null; this.mon = null; this.setMonitor(); }
-  setMonitor() { const lt = this.mic && cfg.s.monitor ? this.rec?.track ?? ui.s.track : null; if (this.g && this.g.liveTrack !== lt) { this.g.liveTrack = lt; if (this.g.p) { const p = this.g.p, was = ui.s.playing && !this.rec; this.g.sync(p); if (was) this.resched(new Set(p.tracks.map(t => t.id))); } } if (!this.mic) return; if (this.mon) { try { this.mic.mono.disconnect(this.mon); } catch { /* gone */ } this.mon = null; } const t = ui.s.track && this.g.tracks.get(this.rec?.track ?? ui.s.track); if (cfg.s.monitor && t) { this.mic.mono.connect(t.in); this.mon = t.in; } }
+  setMonitor() { const lt = this.mic && cfg.s.monitor ? this.rec?.track ?? ui.s.track : null; if (this.g && this.g.liveTrack !== lt) { this.g.liveTrack = lt; if (this.g.p) { const p = this.g.p, was = ui.s.playing && !this.rec; this.lanes(p); this.g.sync(p); if (was) this.resched(new Set(p.tracks.map(t => t.id))); } } if (!this.mic) return; if (this.mon) { try { this.mic.mono.disconnect(this.mon); } catch { /* gone */ } this.mon = null; } const t = ui.s.track && this.g.tracks.get(this.rec?.track ?? ui.s.track); if (cfg.s.monitor && t) { this.mic.mono.connect(t.in); this.mon = t.in; } }
   /** Milliseconds between singing and hearing: what the device needs, and what SoundPop adds. */
   monitorParts(track: string) { return this.ctx ? { out: this.outLat * 1000, mic: this.inLat * 1000, fx: (this.g.latency(track) + this.g.mchain.latency) * 1000 } : null; }
   monitorDelay(track: string) { return this.ctx ? (this.outLat + this.inLat + this.g.latency(track) + this.g.mchain.latency) * 1000 : 0; }
@@ -137,6 +150,7 @@ class Engine {
 export function inPlace(x: Float32Array, at: number, want: number, sr: number): Float32Array { const gap = Math.round(at - want); if (gap <= 0) return x; const o = new Float32Array(Math.min(gap, sr * 30) + x.length); o.set(x, o.length - x.length); return o; }
 export const join = (a: Float32Array[]) => { const o = new Float32Array(a.reduce((s, x) => s + x.length, 0)); let k = 0; for (const x of a) { o.set(x, k); k += x.length; } return o; };
 export const engine = new Engine();
-proj.on((s, prev) => { if (s.p !== prev.p && s.p) engine.sync(s.p, prev.p); }); assets.onChange(() => engine.late()); cfg.on((s, p) => { if (s.monitor !== p.monitor) engine.setMonitor(); if (s.metVol !== p.metVol) engine.setClickVolume(); }); ui.on((s, p) => { if (s.track !== p.track && !s.recording) engine.setMonitor(); });
+kitchen.hot = t => (engine as any).hot(t); kitchen.ready = () => engine.refresh(); kitchen.busy = () => !!engine.rec || !!ui.s.busy.sep || (ui.s.playing && (navigator.hardwareConcurrency || 4) < 4);
+proj.on((s, prev) => { if (s.p !== prev.p && s.p) engine.sync(s.p, prev.p); }); assets.onChange(() => engine.late()); cfg.on((s, p) => { if (s.monitor !== p.monitor) engine.setMonitor(); if (s.metVol !== p.metVol) engine.setClickVolume(); }); cfg.on((s, p) => { if (s.ahead !== p.ahead) { kitchen.poke(100); engine.refresh(); } }); ui.on((s, p) => { if (s.track !== p.track || s.panel !== p.panel || s.editor !== p.editor || s.editClip !== p.editClip) { engine.refresh(); kitchen.poke(); } if (s.track !== p.track && !s.recording) engine.setMonitor(); });
 export { procUrl };
 export type { Clip };
