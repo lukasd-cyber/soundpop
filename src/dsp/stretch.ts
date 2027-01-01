@@ -11,6 +11,8 @@ export function resample(x: Float32Array, ratio: number): Float32Array {
 }
 export function vocode(ch: Float32Array[], sr: number, stretch: number, prog?: Prog): Float32Array[] {
   if (Math.abs(stretch - 1) < 1e-5) return ch.map(c => c.slice());
+  // beyond double speed the frames would step over parts of the sound, so get there by halves and nothing is skipped
+  if (stretch < 0.5) return vocode(vocode(ch, sr, 0.5, prog), sr, stretch * 2, prog);
   const N = sr > 60000 ? 8192 : 4096, Hs = N / 4, f = fftOf(N), w = hann(N), bins = N / 2 + 1, len = ch[0].length, outLen = Math.round(len * stretch), nCh = ch.length;
   const out = ch.map(() => new Float32Array(outLen + N * 2)), norm = new Float32Array(outLen + N * 2);
   const re = ch.map(() => new Float32Array(N)), im = ch.map(() => new Float32Array(N)), pr = new Float32Array(N), pi = new Float32Array(N);

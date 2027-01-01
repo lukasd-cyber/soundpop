@@ -4,6 +4,7 @@ import { AutoTuneKernel, type TuneParams } from './autotune.ts';
 import { PsolaShift } from './psola.ts';
 import { midiFreq } from './scales.ts';
 import { LiveShift, LiveTune, MORE } from './more.ts';
+import { Formant } from './voice.ts';
 export type KP = Record<string, any>;
 export interface Transport { playing: boolean; ctx0: number; pos0: number; bpm: number }
 export interface Kernel {
@@ -199,8 +200,8 @@ class BeatFx implements Kernel {
 class Thru implements Kernel { latency = 0; set() { /* no controls */ } process(a: Float32Array, b: Float32Array, c: Float32Array, d: Float32Array) { c.set(a); d.set(b); } }
 export const KERNELS: Record<string, (sr: number, p: KP) => Kernel> = {
   ...MORE, tune: (s, p) => (p.live ? new LiveTune(s, p) : new Tune(s, p)), shift: (s, p) => (p.live ? new LiveShift(s, p) : new Shift(s, p)), comp: (s, p) => new Comp(s, p), limit: (s, p) => new Limiter(s, p), deess: (s, p) => new DeEss(s, p), gate: (s, p) => new Gate(s, p),
-  denoise: (s, p) => (p.live ? new Thru() : new Denoise(s, p)), crush: (s, p) => new Crush(s, p), vocoder: (s, p) => new Vocoder(s, p),
+  denoise: (s, p) => (p.live ? new Thru() : new Denoise(s, p)), crush: (s, p) => new Crush(s, p), formant: (s, p) => new Formant(s, p), vocoder: (s, p) => new Vocoder(s, p),
   stutter: (s, p) => new BeatFx(s, p, 'stutter'), glitch: (s, p) => new BeatFx(s, p, 'glitch'), tapestop: (s, p) => new BeatFx(s, p, 'tapestop'), reverse: (s, p) => new BeatFx(s, p, 'reverse'),
 };
 /** Latency must be known on the main thread before the node exists. */
-export function kernelLatency(kind: string, sr: number, p: KP): number { return kind === 'tune' || kind === 'shift' || kind === 'limit' || kind === 'denoise' || kind === 'harmony' ? KERNELS[kind](sr, p).latency : 0; }
+export function kernelLatency(kind: string, sr: number, p: KP): number { return kind === 'tune' || kind === 'shift' || kind === 'limit' || kind === 'denoise' || kind === 'harmony' || kind === 'formant' ? KERNELS[kind](sr, p).latency : 0; }

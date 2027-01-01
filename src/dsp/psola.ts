@@ -78,6 +78,8 @@ export abstract class PsolaCore {
       if (this.synth + P * 0.6 > this.mark) break;
       let at = this.mw - 1, best = this.marks[at & 511], bd = Math.abs(best - this.synth);
       for (let j = this.mw - 2; j >= 0 && j > this.mw - 510; j--) { const d = Math.abs(this.marks[j & 511] - this.synth); if (d > bd) break; bd = d; at = j; best = this.marks[j & 511]; }
+      // with the note left alone, drift back onto the singer's own pulses, so the result lines up with the original when the two are mixed
+      if (ratio === 1) { const d = best - this.synth, lim = P * 0.01; this.synth += d > lim ? lim : d < -lim ? -lim : d; }
       // follow the singer's own cycle lengths, so with no correction the output is the input, sample for sample
       const own = at < this.mw - 1 ? this.marks[(at + 1) & 511] - best : P, step = (own > P * 0.7 && own < P * 1.4 ? own : P) / (voiced ? ratio : 1);
       if (this.unvoicedShift || ratio < 0.8 || ratio > 1.26 || f < 0.8 || f > 1.26) { this.grain(best, this.synth, P, f); this.edge = this.synth + step * 0.62; this.edgeX = P * 0.3; }
@@ -96,7 +98,8 @@ export abstract class PsolaCore {
     this.edge = R; this.edgeX = x;
   }
   private grain(src: number, dst: number, P: number, f: number) {
-    const half = Math.min(P, this.maxP * 1.1), a = Math.ceil(dst - half), b = Math.floor(dst + half), floor = Math.max(0, this.n - 1 - this.latency), inv = 2048 / half, S = this.stereo;
+    // a grain always holds one cycle either side of its pulse: resized with the voice, or a smaller voice would hold two cycles and jump an octave
+    const half = Math.min(P, this.maxP * 1.1) / f, a = Math.ceil(dst - half), b = Math.floor(dst + half), floor = Math.max(0, this.n - 1 - this.latency), inv = 2048 / half, S = this.stereo;
     for (let i = Math.max(a, floor); i <= b; i++) {
       const t = i - dst, w = HANN[((t + half) * inv) | 0], x = src + t * f, xi = Math.floor(x), fr = x - xi, p = i & MASK;
       // 4-point Hermite interpolation keeps the top end clean

@@ -38,6 +38,9 @@ export function duplicate() { const s = selClips(); if (!s.length) return; const
 export const fits = (c: Pick<Clip, 'kind'>, t: Track) => (c.kind === 'audio' ? t.type === 'audio' || t.type === 'vocal' : c.kind === 'midi' ? t.type === 'instrument' : t.type === 'drum');
 export const reverse = (id: string) => { const c = P().clips.find(c => c.id === id)!; const total = (P().assets[c.assetId!]?.dur ?? c.dur) * c.stretch; updClip(id, 'Reverse', c => ({ reverse: !c.reverse, offset: total - c.offset - c.dur, fadeIn: c.fadeOut, fadeOut: c.fadeIn, mutes: c.mutes?.map(([a, b]) => [total - b, total - a] as [number, number]).reverse() })); };
 /** speed 1 = original; 1.25 plays 25% faster. */
+export const MAX_STRETCH = 10;
+/** Most a clip can be slowed: ten times, or less for long audio, because the slowed sound has to fit in memory. */
+export const slowest = (c: Clip) => Math.min(MAX_STRETCH, Math.max(2, 1200 / Math.max(1, (c.assetId && P().assets[c.assetId]?.dur) || c.dur / c.stretch)));
 export const setSpeed = (id: string, stretch: number, merge = '') => updClip(id, 'Time stretch', c => { const k = stretch / c.stretch; return { stretch, dur: c.dur * k, offset: c.offset * k, mutes: c.mutes?.map(([a, b]) => [a * k, b * k] as [number, number]), takes: c.takes?.map(t => ({ ...t, delta: t.delta * k })) }; }, merge);
 export const resetClip = (id: string) => { const c = P().clips.find(c => c.id === id)!; if (c.reverse) reverse(id); if (c.stretch !== 1) setSpeed(id, 1); updClip(id, 'Reset clip edits', { gain: 0, fadeIn: 0, fadeOut: 0, semis: 0, cents: 0, keep: true, mutes: undefined, warp: undefined, notes: undefined, muted: false }); };
 export function chooseTake(id: string, take: string, a?: number, b?: number) {

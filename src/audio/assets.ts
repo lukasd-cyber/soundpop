@@ -15,6 +15,10 @@ export const remote: { fetch: null | ((id: string) => Promise<Blob | null>) } = 
 export const clipKey = (c: Clip) => { const s = c.semis + c.cents / 100, n = c.notes?.filter(n => Math.abs(n.to - n.m) > 0.005 && n.amt > 0); return [c.assetId, c.reverse ? 'r' : '', c.stretch.toFixed(5), s.toFixed(3), s && c.keep ? 'k' : '', n?.length ? n.map(x => `${x.s.toFixed(3)}:${x.e.toFixed(3)}:${x.m.toFixed(2)}>${x.to.toFixed(2)}*${x.amt}`).join(',') : '', c.warp?.length ? c.warp.map(w => w.map(v => v.toFixed(3)).join('>')).join(',') : ''].join('|'); };
 const plain = (c: Clip) => clipKey(c) === `${c.assetId}||1.00000|0.000|||`;
 function noteCurve(c: Clip, len: number, sr: number) { const hop = 256, n = Math.ceil(len / hop) + 1, v = new Float32Array(n).fill(0); for (const q of c.notes ?? []) { const d = (q.to - q.m) * q.amt; if (Math.abs(d) < 0.005) continue; const a = Math.max(0, Math.round((q.s * sr) / hop)), b = Math.min(n, Math.round((q.e * sr) / hop)); for (let i = a; i < b; i++) v[i] = d; } const o = new Float32Array(n); let y = 0; for (let i = 0; i < n; i++) { y += (v[i] - y) * 0.35; o[i] = 2 ** (y / 12); } return o; }
+/** While a slider is being dragged every position is a different sound. Wait for it to settle, and skip positions already left behind. */
+const soon = new Set<string>(); function later(c: Clip, k: string) { if (soon.has(k) || dwait.has(k)) return; soon.add(k); setTimeout(() => { soon.delete(k); const now = proj.s.p?.clips.find(x => x.id === c.id); if (now && clipKey(now) !== k) return; assets.prepare(c).catch(() => {}); }, 160); }
+/** Forget processed sounds that no clip uses any more, oldest first. */
+function tidy(fresh: string) { const size = (b: AudioBuffer) => b.length * b.numberOfChannels * 4; let sum = 0; derived.forEach(b => (sum += size(b))); if (derived.size <= 24 && sum < 3e8) return; const used = new Set((proj.s.p?.clips ?? []).filter(c => c.assetId).map(clipKey)); for (const [k, b] of [...derived]) { if (derived.size <= 24 && sum < 3e8) return; if (k === fresh || used.has(k)) continue; derived.delete(k); peaks.delete(k); peaks.delete(k + '!'); sum -= size(b); } }
 export const assets = {
   onChange(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; },
   peek: (id: string) => bufs.get(id),
@@ -25,12 +29,12 @@ export const assets = {
   },
   /** The buffer to play for a clip. Returns undefined while it is still being prepared, and starts that work. */
   playable(c: Clip): AudioBuffer | undefined {
-    if (!c.assetId) return undefined; if (plain(c)) { const b = bufs.get(c.assetId); if (!b) this.load(c.assetId).catch(() => {}); return b; } const k = clipKey(c), d = derived.get(k); if (d) { derived.delete(k); derived.set(k, d); return d; } this.prepare(c).catch(() => {}); return undefined;
+    if (!c.assetId) return undefined; if (plain(c)) { const b = bufs.get(c.assetId); if (!b) this.load(c.assetId).catch(() => {}); return b; } const k = clipKey(c), d = derived.get(k); if (d) { derived.delete(k); derived.set(k, d); return d; } later(c, k); return undefined;
   },
   isReady: (c: Clip) => !c.assetId || (plain(c) ? bufs.has(c.assetId) : derived.has(clipKey(c))),
   async prepare(c: Clip): Promise<AudioBuffer | null> {
     if (!c.assetId) return null; const src = await this.load(c.assetId); if (plain(c)) return src; const k = clipKey(c), h = derived.get(k); if (h) return h; let w = dwait.get(k); if (w) return w;
-    w = (async () => { busy(k, `Processing ${c.name}`); try { const ch = chans(src), r = await dsp('clip', { ch, sr: src.sampleRate, pitchCurve: c.notes?.some(n => Math.abs(n.to - n.m) > 0.005 && n.amt > 0) ? noteCurve(c, src.length, src.sampleRate) : undefined, warp: c.warp, stretch: c.stretch, semis: c.semis + c.cents / 100, keep: c.keep, reverse: !!c.reverse }, p => busy(k, `Processing ${c.name} ${Math.round(p * 100)}%`)), b = toBuffer(r, src.sampleRate); derived.set(k, b); while (derived.size > 24) derived.delete(derived.keys().next().value!); return b; } finally { busy(k, null); notify(); } })().finally(() => dwait.delete(k)); dwait.set(k, w); return w;
+    w = (async () => { busy(k, `Processing ${c.name}`); try { const ch = chans(src), r = await dsp('clip', { ch, sr: src.sampleRate, pitchCurve: c.notes?.some(n => Math.abs(n.to - n.m) > 0.005 && n.amt > 0) ? noteCurve(c, src.length, src.sampleRate) : undefined, warp: c.warp, stretch: c.stretch, semis: c.semis + c.cents / 100, keep: c.keep, reverse: !!c.reverse }, p => busy(k, `Processing ${c.name} ${Math.round(p * 100)}%`)), b = toBuffer(r, src.sampleRate); derived.set(k, b); tidy(k); return b; } finally { busy(k, null); notify(); } })().finally(() => dwait.delete(k)); dwait.set(k, w); return w;
   },
   /** Waveform peaks for drawing; computed once, then cached on disk. */
   peaks(c: Clip): Int8Array | undefined {

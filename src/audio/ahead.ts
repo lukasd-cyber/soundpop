@@ -8,12 +8,14 @@ import type { Ahead } from './graph.ts';
 import { renderTrack } from './render.ts';
 /** Rough share of one processor core each effect needs while playing, measured in Chrome. */
 const COST: Record<string, number> = { reverb: 3.7, studioverb: 2.6, hybridverb: 3.2, places: 3.2, spring: 4.2, vocalverb: 2.4, shimmer: 3.6, doubler: 4.1, phaser: 1.6, sweepphaser: 1.1, multicomp: 1.6, pitch: 2.1, formant: 2.1, vocoder: 2, harmony: 2.2, denoise: 1.9, radio: 3, oneknob: 1.6, chorus: 0.8, flanger: 0.8, compander: 0.9, eq3: 0.2, gain: 0, hp: 0.1, lp: 0.1, tone: 0.1 }, TUNE = 2.9, LIGHT = 5;
-export const fxCost = (f: FxInst) => (f.on ? COST[f.type] ?? 0.5 : 0);
+export const fxCost = (f: FxInst) => (f.on ? (COST[f.type] ?? 0.5) + (f.type === 'formant' ? (f.p.throat || f.p.mouth || f.p.reso || f.p.breath ? 3 : 0) + (f.p.spread ? 2 : 0) : 0) : 0);
 export const trackCost = (t: Track) => (t.frozen || t.type === 'folder' ? 0 : (t.tune.on && t.type !== 'drum' ? TUNE : 0) + t.fx.reduce((s, f) => s + fxCost(f), 0));
 export const aheadInfo = new Store<{ ready: number; todo: number }>({ ready: 0, todo: 0 });
+/** These keep time by themselves while playing, so they are not rebuilt for a new tempo, but finished sound has to be. */
+const BEAT = new Set(['gater', 'stutter', 'glitch', 'tapestop', 'reverse', 'formant']);
 const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 /** Everything the finished sound depends on. The project never changes in place, so comparing these one by one is enough. Volume, pan and lines come later and are left out. */
-function keyOf(p: Project, t: Track): unknown[] { const cl = p.clips.filter(c => c.track === t.id), notes = cl.some(c => c.kind !== 'audio'); return [t.fx, t.tune.on ? t.tune : 0, t.inst, t.kit, notes || t.fx.some(followsTempo) ? p.bpm : 0, notes ? p.sig : 0, ...cl, ...(t.type === 'drum' ? cl.map(c => p.patterns.find(q => q.id === c.pattern)) : [])]; }
+function keyOf(p: Project, t: Track): unknown[] { const cl = p.clips.filter(c => c.track === t.id), notes = cl.some(c => c.kind !== 'audio'); return [t.fx, t.tune.on ? t.tune : 0, t.inst, t.kit, notes || t.fx.some(f => followsTempo(f) || BEAT.has(f.type)) ? p.bpm : 0, notes ? p.sig : 0, ...cl, ...(t.type === 'drum' ? cl.map(c => p.patterns.find(q => q.id === c.pattern)) : [])]; }
 class Kitchen {
   private map = new Map<string, Ahead>(); private job: { id: string; key: unknown[]; stop: AbortController } | null = null; private timer: any = 0; private project = ''; private no = new Map<string, unknown[]>();
   /** tracks that must stay live right now, and whether it is a bad moment to work */ hot: (t: Track) => boolean = () => false; busy: () => boolean = () => false; ready: () => void = () => {};

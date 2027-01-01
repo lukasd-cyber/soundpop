@@ -3,7 +3,7 @@
 ## Working and covered by automated tests
 
 - Three default tracks, up to 60, folders, reorder, duplicate, colours, icons, mute, solo, volume, pan
-- Timeline: zoom, magnet and grid sizes, move, trim, split, fades, copy, paste, duplicate, reverse, pitch, speed, clip volume, undo and redo
+- Timeline: zoom, magnet and grid sizes, move, trim, split, fades, copy, paste, duplicate, reverse, pitch, speed from 0.1x to 10x, clip volume, undo and redo
 - Import: WAV, MP3, FLAC, M4A/AAC, OGG, AIFF, and audio from MP4, added as it is. Tempo and key detection when you ask for it, with confidence and correction
 - Recording: count-in, punch-in, loop takes, comping, delay measurement, recovery after a crash
 - AutoTune live, in playback and in export. Nine presets, advanced controls, manual note editor, pitch view
@@ -14,7 +14,7 @@
 - AI harmonies in your key, and AI vocal and instrumental separation, both on your own device
 - Type exact values for knobs, sliders, track volume and pan
 - Lyrics panel that saves with the project and stays open while recording
-- 72 effects, 22 voice styles, volume and pan lines on every track, singing turned into notes, BandLab preset links imported with their name and effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
+- 72 effects, including a full formant shifter (size and note pad, throat, mouth, breath, movement, snap and robot notes, stereo double, drive), 22 voice styles, volume and pan lines on every track, singing turned into notes, BandLab preset links imported with their name and effects, 23 vocal chains that match your recording's level, saved chains, chain copy, hints
 - Clean-up, silence muting, alignment, timing, doubles, AutoMix, mastering, freeze, bounce. Each smart tool has before/after, cancel and undo
 - 42 instruments, 8 drum kits, piano roll, step sequencer, sampler, 46 loops
 - Export: WAV (16, 24, 32-bit), MP3, separate tracks, any section, project backup
